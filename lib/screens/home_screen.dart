@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../models/group.dart';
+import '../models/member.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = const Color(0xFF6366F1);
-    final secondaryColor = const Color(0xFF10B981);
-    final darkColor = const Color(0xFF0F172A);
-    final warningColor = const Color(0xFFF59E0B);
+    const primaryColor = Color(0xFF6366F1);
+    const secondaryColor = Color(0xFF10B981);
+    const darkColor = Color(0xFF0F172A);
+    const warningColor = Color(0xFFF59E0B);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -17,7 +19,7 @@ class HomeScreen extends StatelessWidget {
         elevation: 0,
         backgroundColor: Colors.white,
         centerTitle: false,
-        title: Text(
+        title: const Text(
           "Tableau de bord",
           style: TextStyle(color: darkColor, fontWeight: FontWeight.bold, fontSize: 20),
         ),
@@ -26,8 +28,10 @@ class HomeScreen extends StatelessWidget {
             alignment: Alignment.center,
             children: [
               IconButton(
-                icon: Icon(Icons.notifications_none_rounded, color: darkColor),
-                onPressed: () {},
+                icon: const Icon(Icons.notifications_none_rounded, color: darkColor),
+                onPressed: () {
+                  // Optionnel : naviguer vers une page de notifications
+                },
               ),
               Positioned(
                 right: 12,
@@ -35,7 +39,11 @@ class HomeScreen extends StatelessWidget {
                 child: Container(
                   height: 8,
                   width: 8,
-                  decoration: BoxDecoration(color: Colors.red, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5)),
+                  decoration: BoxDecoration(
+                    color: Colors.red,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.5)
+                  ),
                 ),
               )
             ],
@@ -44,20 +52,20 @@ class HomeScreen extends StatelessWidget {
             padding: EdgeInsets.only(right: 16, left: 8),
             child: CircleAvatar(
               radius: 16,
-              backgroundImage: NetworkImage('https://i.pravatar.cc/150?u=a042581f4e29026704d'), // Exemple de photo
+              backgroundImage: NetworkImage('https://i.pravatar.cc/150?u=gemini'),
             ),
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () async => {}, // Simulation de refresh
+        onRefresh: () async => {},
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // --- STATS GLOBALES (Focus Admin) ---
+              // --- STATS GLOBALES ---
               Row(
                 children: [
                   _statCard("Total à collecter", "2.400.000 F", primaryColor, Icons.account_balance_wallet_rounded),
@@ -72,7 +80,11 @@ class HomeScreen extends StatelessWidget {
               _buildQuickActions(context, primaryColor),
 
               const SizedBox(height: 25),
-              _buildAlertBanner(warningColor),
+              // Bannière d'alerte cliquable vers les rapports
+              GestureDetector(
+                onTap: () => context.go('/reports'),
+                child: _buildAlertBanner(warningColor)
+              ),
 
               const SizedBox(height: 25),
               Row(
@@ -80,32 +92,32 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   _buildSectionTitle(darkColor, "Mes tontines en cours"),
                   TextButton(
-                    onPressed: () {},
-                    child: Text("Voir tout", style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold)),
+                    onPressed: () => context.go('/groups'),
+                    child: const Text("Voir tout", style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
 
-              // Carte 1 : Admin (Besoin d'action)
+              // Carte 1 : Admin
               _buildGroupCard(
                 context,
                 name: "Tontine Famille - Immo",
                 collected: 350000,
-                total: 500000, // Objectif du tour
-                members: 10,
+                total: 500000,
+                membersCount: 10,
                 nextDate: "05 Mars",
                 isAdmin: true,
                 accentColor: primaryColor,
               ),
               const SizedBox(height: 16),
 
-              // Carte 2 : Simple membre
+              // Carte 2 : Membre
               _buildGroupCard(
                 context,
                 name: "Cercle des Amis",
                 collected: 100000,
                 total: 100000,
-                members: 5,
+                membersCount: 5,
                 nextDate: "Payé",
                 isAdmin: false,
                 accentColor: secondaryColor,
@@ -119,49 +131,17 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildSectionTitle(Color color, String title) {
-    return Text(
-      title,
-      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color),
-    );
-  }
-
-  Widget _statCard(String title, String value, Color color, IconData icon) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))],
-          border: Border.all(color: const Color(0xFFEDF2F7)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
-              child: Icon(icon, color: color, size: 18),
-            ),
-            const SizedBox(height: 12),
-            Text(title, style: const TextStyle(color: Color(0xFF718096), fontSize: 11, fontWeight: FontWeight.w500)),
-            const SizedBox(height: 4),
-            Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1A202C))),
-          ],
-        ),
-      ),
-    );
-  }
-
+  // --- ACTIONS RAPIDES LIÉES AUX ROUTES ---
   Widget _buildQuickActions(BuildContext context, Color primary) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        _actionBtn(context, "Nouveau", Icons.add_circle_outline_rounded, primary, '/create'),
-        _actionBtn(context, "Encaisser", Icons.download_rounded, primary, '/collect'),
+        // Utilise le sous-chemin de /home défini dans AppRouter
+        _actionBtn(context, "Nouveau", Icons.add_circle_outline_rounded, primary, '/home/create_group'),
+        // Simule l'encaissement en ouvrant une tontine existante (par exemple)
+        _actionBtn(context, "Encaisser", Icons.download_rounded, primary, '/groups'),
         _actionBtn(context, "Membres", Icons.people_alt_outlined, primary, '/members'),
-        _actionBtn(context, "Rapports", Icons.bar_chart_rounded, primary, '/reports'),
+        _actionBtn(context, "Performance", Icons.bar_chart_rounded, primary, '/reports'),
       ],
     );
   }
@@ -192,38 +172,15 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildAlertBanner(Color color) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [color.withOpacity(0.1), color.withOpacity(0.05)]),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.2)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.bolt_rounded, color: color, size: 22),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Text(
-              "2 membres n'ont pas encore payé le tour actuel.",
-              style: TextStyle(color: Color(0xFF744210), fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-          ),
-          Icon(Icons.arrow_forward_ios_rounded, color: color, size: 14),
-        ],
-      ),
-    );
-  }
-
   Widget _buildGroupCard(BuildContext context,
       {required String name,
       required double collected,
       required double total,
-      required int members,
+      required int membersCount,
       required String nextDate,
       required bool isAdmin,
       required Color accentColor}) {
+
     final progress = (collected / total).clamp(0.0, 1.0);
     final remaining = total - collected;
 
@@ -247,7 +204,7 @@ class HomeScreen extends StatelessWidget {
                   children: [
                     Text(name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A202C))),
                     const SizedBox(height: 2),
-                    Text("$members membres actifs", style: const TextStyle(color: Color(0xFF718096), fontSize: 12)),
+                    Text("$membersCount membres actifs", style: const TextStyle(color: Color(0xFF718096), fontSize: 12)),
                   ],
                 ),
               ),
@@ -277,12 +234,21 @@ class HomeScreen extends StatelessWidget {
             children: [
               _infoDetail("Reste", remaining == 0 ? "Complet" : "${remaining.toInt()} F"),
               const Spacer(),
-              _infoDetail("Fin du tour", nextDate),
+              _infoDetail("Échéance", nextDate),
               const Spacer(),
               ElevatedButton(
-                onPressed: () {},
+                onPressed: () {
+                  // Création d'un objet Group fictif pour la navigation
+                  final selectedGroup = Group(
+                    name: name,
+                    totalAmount: total,
+                    members: [Member(id: "1", name: "Membre Test", phoneNumber: "0000")],
+                    isFinished: progress == 1.0,
+                  );
+                  context.push('/home/group_detail', extra: selectedGroup);
+                },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: progress == 1.0 ? Colors.green : const Color(0xFF1A202C),
+                  backgroundColor: progress == 1.0 ? Colors.green : const Color(0xFF0F172A),
                   foregroundColor: Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -297,25 +263,68 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  // --- WIDGETS DE STYLE ---
+
+  Widget _buildSectionTitle(Color color, String title) {
+    return Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color));
+  }
+
+  Widget _statCard(String title, String value, Color color, IconData icon) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFEDF2F7)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color, size: 22),
+            const SizedBox(height: 12),
+            Text(title, style: const TextStyle(color: Color(0xFF718096), fontSize: 11)),
+            Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAlertBanner(Color color) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withOpacity(0.2)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline, color: color),
+          const SizedBox(width: 12),
+          const Expanded(child: Text("2 retards de paiement détectés ce mois-ci.", style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
+          const Icon(Icons.chevron_right, size: 16),
+        ],
+      ),
+    );
+  }
+
   Widget _infoDetail(String label, String value) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF718096))),
-        const SizedBox(height: 2),
-        Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF2D3748))),
+        Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
       ],
     );
   }
 
   Widget _badge(String text, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
-      child: Text(
-        text.toUpperCase(),
-        style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.8),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(6)),
+      child: Text(text.toUpperCase(), style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.bold)),
     );
   }
 }

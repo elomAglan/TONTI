@@ -5,23 +5,22 @@ import '../screens/welcome_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/home_screen.dart';
+import '../screens/groups_screen.dart';
 import '../screens/create_group_screen.dart';
 import '../screens/group_detail_screen.dart';
 import '../screens/history_screen.dart';
+import '../screens/members_screen.dart';
+import '../screens/reports_screen.dart';
 import '../models/group.dart';
 import '../widgets/scaffold_with_navbar.dart';
 
 class AppRouter {
   static final _rootNavigatorKey = GlobalKey<NavigatorState>();
-  static final _shellNavigatorKey = GlobalKey<NavigatorState>();
 
   static final router = GoRouter(
     initialLocation: '/splash',
     navigatorKey: _rootNavigatorKey,
     routes: [
-      // ---------------------------------------------------------
-      // PAGES SANS BARRE DE NAVIGATION (TOP LEVEL)
-      // ---------------------------------------------------------
       GoRoute(
         path: '/splash',
         builder: (context, state) => const SplashScreen(),
@@ -39,16 +38,13 @@ class AppRouter {
         builder: (context, state) => const RegisterScreen(),
       ),
 
-      // ---------------------------------------------------------
-      // PAGES AVEC BARRE DE NAVIGATION (SHELL ROUTE)
-      // ---------------------------------------------------------
+      // --- PAGES AVEC NAVBAR (4 BRANCHES RÉELLES) ---
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          // Ce widget contient ta barre de navigation et le bouton flottant (+)
           return ScaffoldWithNavBar(navigationShell: navigationShell);
         },
         branches: [
-          // BRANCHE 1 : ACCUEIL
+          // BRANCHE 0 : ACCUEIL
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -59,29 +55,44 @@ class AppRouter {
                     path: 'group_detail',
                     builder: (context, state) {
                       final group = state.extra as Group?;
-                      if (group == null) {
-                        return const Scaffold(body: Center(child: Text('Erreur Groupe')));
-                      }
-                      return GroupDetailScreen(group: group);
+                      return group != null
+                        ? GroupDetailScreen(group: group)
+                        : const Scaffold(body: Center(child: Text('Groupe introuvable')));
                     },
                   ),
                   GoRoute(
                     path: 'create_group',
-                    builder: (context, state) => const CreateGroupScreen(),
+                    builder: (context, state) {
+                      final existingGroup = state.extra as Group?;
+                      return CreateGroupScreen(existingGroup: existingGroup);
+                    },
+                  ),
+                  // PERFORMANCE EST ICI MAINTENANT (Sous-route de Home)
+                  GoRoute(
+                    path: 'reports',
+                    builder: (context, state) => const ReportsScreen(),
                   ),
                 ],
               ),
             ],
           ),
 
-          // BRANCHE 2 : GROUPES (Nouveau)
+          // BRANCHE 1 : MES TONTINES
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: '/groups',
-                builder: (context, state) => const Scaffold(
-                  body: Center(child: Text("Liste des Groupes (À venir)")),
-                ),
+                builder: (context, state) => const GroupsScreen(),
+              ),
+            ],
+          ),
+
+          // BRANCHE 2 : MEMBRES
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/members',
+                builder: (context, state) => const MembersScreen(members: []),
               ),
             ],
           ),
