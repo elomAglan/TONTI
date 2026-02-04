@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
+// Import des écrans
 import '../screens/splash_screen.dart';
 import '../screens/welcome_screen.dart';
 import '../screens/login_screen.dart';
@@ -11,7 +13,9 @@ import '../screens/group_detail_screen.dart';
 import '../screens/history_screen.dart';
 import '../screens/members_screen.dart';
 import '../screens/reports_screen.dart';
-import '../models/group.dart';
+
+// Import du modèle corrigé
+import '../models/tontine.dart';
 import '../widgets/scaffold_with_navbar.dart';
 
 class AppRouter {
@@ -38,7 +42,7 @@ class AppRouter {
         builder: (context, state) => const RegisterScreen(),
       ),
 
-      // --- PAGES AVEC NAVBAR (4 BRANCHES RÉELLES) ---
+      // --- STRUCTURE AVEC NAVBAR (ShellRoute) ---
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return ScaffoldWithNavBar(navigationShell: navigationShell);
@@ -54,20 +58,23 @@ class AppRouter {
                   GoRoute(
                     path: 'group_detail',
                     builder: (context, state) {
-                      final group = state.extra as Group?;
-                      return group != null
-                        ? GroupDetailScreen(group: group)
-                        : const Scaffold(body: Center(child: Text('Groupe introuvable')));
+                      // Correction : Utilisation du modèle Tontine et paramètre tontine
+                      final tontine = state.extra as Tontine?;
+                      return tontine != null
+                          ? GroupDetailScreen(tontine: tontine)
+                          : const Scaffold(
+                              body: Center(child: Text('Tontine introuvable')),
+                            );
                     },
                   ),
                   GoRoute(
                     path: 'create_group',
                     builder: (context, state) {
-                      final existingGroup = state.extra as Group?;
-                      return CreateGroupScreen(existingGroup: existingGroup);
+                      // On passe l'objet tontine existant si on veut redémarrer un cycle
+                      final tontine = state.extra as Tontine?;
+                      return CreateGroupScreen(existingGroup: tontine);
                     },
                   ),
-                  // PERFORMANCE EST ICI MAINTENANT (Sous-route de Home)
                   GoRoute(
                     path: 'reports',
                     builder: (context, state) => const ReportsScreen(),

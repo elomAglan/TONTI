@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../models/group.dart';
-import '../models/member.dart';
+import '../services/tontine_service.dart';
 
 class CreateGroupScreen extends StatefulWidget {
-  final Group? existingGroup; // Permet de recevoir un groupe à modifier
+  final dynamic existingGroup;
 
   const CreateGroupScreen({super.key, this.existingGroup});
 
@@ -13,22 +12,28 @@ class CreateGroupScreen extends StatefulWidget {
 }
 
 class _CreateGroupScreenState extends State<CreateGroupScreen> {
+  // 1. VARIABLES D'ÉTAT
   int _currentStep = 0;
+  bool _isLoading = false;
+  int? _createdTontineId;
+  final List<String> _memberPhones = [];
+
+  // 2. CONTROLLERS & SERVICES
   final _formKey = GlobalKey<FormState>();
+  final TontineService _tontineService = TontineService();
 
   late TextEditingController _nameController;
   late TextEditingController _amountController;
   late TextEditingController _daysController;
-  late List<Member> _members;
+  late TextEditingController _lateFeeController;
 
   @override
   void initState() {
     super.initState();
-    // On initialise avec les données existantes si elles sont présentes
     _nameController = TextEditingController(text: widget.existingGroup?.name ?? "");
-    _amountController = TextEditingController(text: widget.existingGroup?.totalAmount.toString() ?? "");
-    _daysController = TextEditingController(text: widget.existingGroup?.cycleDays?.toString() ?? "30");
-    _members = widget.existingGroup != null ? List.from(widget.existingGroup!.members) : [];
+    _amountController = TextEditingController(text: widget.existingGroup?.amount?.toString() ?? "");
+    _daysController = TextEditingController(text: widget.existingGroup?.frequencyDays?.toString() ?? "30");
+    _lateFeeController = TextEditingController(text: widget.existingGroup?.lateFee?.toString() ?? "0");
   }
 
   @override
@@ -36,39 +41,76 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     _nameController.dispose();
     _amountController.dispose();
     _daysController.dispose();
+    _lateFeeController.dispose();
     super.dispose();
   }
 
-  void _saveGroup() {
-    if (_members.length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Ajoutez au moins 2 participants")));
-      return;
+  // 3. MÉTHODES LOGIQUES (BACKEND)
+
+  // Étape 1 : Créer la tontine
+  Future<void> _submitTontineBase() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isLoading = true);
+
+    try {
+      // On utilise la méthode du service qui renvoie la Map (avec l'ID)
+      final responseData = await _tontineService.createTontine(
+        name: _nameController.text,
+        amount: double.parse(_amountController.text),
+        days: int.parse(_daysController.text),
+        lateFee: double.parse(_lateFeeController.text),
+      );
+
+      if (responseData != null) {
+        setState(() {
+          _createdTontineId = responseData['id'];
+          _currentStep = 1; // On passe à l'ajout des membres
+        });
+        _showSnackBar("Groupe créé ! Ajoutez les participants.", Colors.green);
+      } else {
+        _showSnackBar("Erreur lors de la création", Colors.red);
+      }
+    } catch (e) {
+      _showSnackBar("Erreur : $e", Colors.red);
+    } finally {
+      setState(() => _isLoading = false);
     }
-
-    final newGroup = Group(
-      name: _nameController.text,
-      totalAmount: double.tryParse(_amountController.text) ?? 0,
-      members: _members,
-      cycleDays: int.tryParse(_daysController.text) ?? 30,
-      isFinished: false, // On reset le statut pour le nouveau cycle
-    );
-
-    context.pop(newGroup);
   }
 
+  // Étape 2 : Ajouter un membre
+  Future<void> _addMemberToBackend(String phone) async {
+    if (_createdTontineId == null) return;
+
+    setState(() => _isLoading = true);
+    final result = await _tontineService.addMember(_createdTontineId!, phone);
+    setState(() => _isLoading = false);
+
+    if (result['success']) {
+      setState(() => _memberPhones.add(phone));
+      _showSnackBar("Membre ajouté !", Colors.green);
+    } else {
+      _showSnackBar(result['message'], Colors.red);
+    }
+  }
+
+  void _showSnackBar(String msg, Color color) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), backgroundColor: color),
+    );
+  }
+
+  // 4. INTERFACE (UI)
   @override
   Widget build(BuildContext context) {
     const primaryColor = Color(0xFF6366F1);
 
     return Scaffold(
-      backgroundColor: Colors.white,
       appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0F172A),
-        title: Text(widget.existingGroup != null ? "Redémarrer Cycle" : "Paramètres"),
+        title: Text(_currentStep == 0 ? "Paramètres" : "Membres"),
         leading: IconButton(
-          icon: Icon(_currentStep == 0 ? Icons.close : Icons.chevron_left, size: 30),
+          icon: Icon(_currentStep == 0 ? Icons.close : Icons.arrow_back),
           onPressed: () {
             if (_currentStep == 0) {
               context.pop();
@@ -78,78 +120,29 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           },
         ),
       ),
-      body: Column(
-        children: [
-          _buildStepIndicator(primaryColor),
-          Expanded(
-            child: _currentStep == 0 ? _stepFinance(primaryColor) : _stepMembers(primaryColor),
-          ),
-        ],
-      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : (_currentStep == 0 ? _buildForm() : _buildMemberManagement(primaryColor)),
       bottomNavigationBar: _buildBottomBar(primaryColor),
     );
   }
 
-  Widget _buildStepIndicator(Color color) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-      child: Row(
-        children: [
-          Expanded(child: Container(height: 4, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)))),
-          const SizedBox(width: 8),
-          Expanded(child: Container(height: 4, decoration: BoxDecoration(color: _currentStep == 1 ? color : Colors.grey[200], borderRadius: BorderRadius.circular(2)))),
-        ],
-      ),
-    );
-  }
-
-  Widget _stepFinance(Color color) {
+  Widget _buildForm() {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Form(
         key: _formKey,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text("Détails financiers", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 32),
-            _inputLabel("Nom de la tontine"),
-            TextFormField(
-              controller: _nameController,
-              decoration: _inputStyle("Ex: Commerce", Icons.label_important_outline),
-              validator: (v) => v!.isEmpty ? "Requis" : null,
-            ),
-            const SizedBox(height: 24),
+            _inputField("Nom du groupe", _nameController, Icons.group),
+            const SizedBox(height: 16),
+            _inputField("Montant (F CFA)", _amountController, Icons.payments, isNumber: true),
+            const SizedBox(height: 16),
             Row(
               children: [
-                Expanded(
-                  flex: 2,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _inputLabel("Montant"),
-                      TextFormField(
-                        controller: _amountController,
-                        keyboardType: TextInputType.number,
-                        decoration: _inputStyle("F CFA", Icons.payments_outlined),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _inputLabel("Cycle (J)"),
-                      TextFormField(
-                        controller: _daysController,
-                        keyboardType: TextInputType.number,
-                        decoration: _inputStyle("30", Icons.event_repeat),
-                      ),
-                    ],
-                  ),
-                ),
+                Expanded(child: _inputField("Fréquence (Jours)", _daysController, Icons.calendar_today, isNumber: true)),
+                const SizedBox(width: 12),
+                Expanded(child: _inputField("Amende", _lateFeeController, Icons.gavel, isNumber: true)),
               ],
             ),
           ],
@@ -158,56 +151,72 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     );
   }
 
-  Widget _stepMembers(Color color) {
+  Widget _buildMemberManagement(Color color) {
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text("Participants", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-                  IconButton(icon: const Icon(Icons.shuffle, color: Colors.orange), onPressed: () => setState(() => _members.shuffle())),
-                ],
-              ),
-              const SizedBox(height: 16),
-              _addActionButton(color),
-            ],
+        ListTile(
+          title: const Text("Membres du groupe", style: TextStyle(fontWeight: FontWeight.bold)),
+          trailing: IconButton(
+            icon: Icon(Icons.person_add, color: color),
+            onPressed: _openAddMemberDialog,
           ),
         ),
         Expanded(
-          child: ReorderableListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            itemCount: _members.length,
-            onReorder: (oldIdx, newIdx) {
-              setState(() {
-                if (newIdx > oldIdx) newIdx -= 1;
-                _members.insert(newIdx, _members.removeAt(oldIdx));
-              });
-            },
-            itemBuilder: (context, index) => _memberTile(_members[index], index),
+          child: ListView.builder(
+            itemCount: _memberPhones.length,
+            itemBuilder: (c, i) => ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.person)),
+              title: Text(_memberPhones[i]),
+              trailing: const Icon(Icons.check_circle, color: Colors.green),
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _memberTile(Member m, int index) {
-    return ListTile(
-      key: ValueKey(m.id),
-      leading: CircleAvatar(child: Text("${index + 1}")),
-      title: Text(m.name),
-      trailing: IconButton(
-        icon: const Icon(Icons.remove_circle_outline, color: Colors.red),
-        onPressed: () => setState(() => _members.removeAt(index)),
+  void _openAddMemberDialog() {
+    final phone = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text("Ajouter par téléphone"),
+        content: TextField(
+          controller: phone,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(hintText: "Ex: 90000000"),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text("Annuler")),
+          ElevatedButton(
+            onPressed: () {
+              if (phone.text.isNotEmpty) {
+                _addMemberToBackend(phone.text.trim());
+                Navigator.pop(c);
+              }
+            },
+            child: const Text("Ajouter"),
+          ),
+        ],
       ),
     );
   }
 
+  Widget _inputField(String label, TextEditingController ctrl, IconData icon, {bool isNumber = false}) {
+    return TextFormField(
+      controller: ctrl,
+      keyboardType: isNumber ? TextInputType.number : TextInputType.text,
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      validator: (v) => v!.isEmpty ? "Champ requis" : null,
+    );
+  }
+
   Widget _buildBottomBar(Color color) {
-    return Container(
+    return Padding(
       padding: const EdgeInsets.all(24),
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
@@ -215,57 +224,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           minimumSize: const Size(double.infinity, 56),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
-        onPressed: () {
-          if (_currentStep == 0) {
-            if (_formKey.currentState!.validate()) setState(() => _currentStep = 1);
-          } else {
-            _saveGroup();
-          }
-        },
-        child: Text(_currentStep == 0 ? "Continuer" : "Valider le Cycle", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-      ),
-    );
-  }
-
-  InputDecoration _inputStyle(String hint, IconData icon) {
-    return InputDecoration(
-      hintText: hint,
-      prefixIcon: Icon(icon, color: const Color(0xFF6366F1)),
-      filled: true,
-      fillColor: const Color(0xFFF8FAFC),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-    );
-  }
-
-  Widget _inputLabel(String label) => Text(label, style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF475569)));
-
-  Widget _addActionButton(Color color) {
-    return InkWell(
-      onTap: _showManualAddDialog,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(16), border: Border.all(color: color.withOpacity(0.2))),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.add, color: color), const Text(" Ajouter un membre")]),
-      ),
-    );
-  }
-
-  void _showManualAddDialog() {
-    final name = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text("Nouveau membre"),
-        content: TextField(controller: name, decoration: const InputDecoration(hintText: "Nom complet")),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text("Annuler")),
-          ElevatedButton(onPressed: () {
-            if (name.text.isNotEmpty) {
-              setState(() => _members.add(Member(id: DateTime.now().toString(), name: name.text)));
-              Navigator.pop(c);
-            }
-          }, child: const Text("Ajouter")),
-        ],
+        onPressed: _currentStep == 0 ? _submitTontineBase : () => context.go('/home'),
+        child: Text(_currentStep == 0 ? "Créer le groupe" : "Terminer",
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
     );
   }

@@ -13,6 +13,8 @@ dependencies:
 
   # Navigation & Architecture
   go_router: ^17.0.1
+  dio: ^5.9.1
+  flutter_secure_storage: ^10.0.0
 
 dev_dependencies:
   flutter_test:

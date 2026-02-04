@@ -1,15 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../models/group.dart';
-import '../models/member.dart';
+import '../services/tontine_service.dart';
+import '../models/tontine.dart';
 
-class GroupsScreen extends StatelessWidget {
+class GroupsScreen extends StatefulWidget {
   const GroupsScreen({super.key});
+
+  @override
+  State<GroupsScreen> createState() => _GroupsScreenState();
+}
+
+class _GroupsScreenState extends State<GroupsScreen> {
+  final TontineService _tontineService = TontineService();
+  bool _isLoading = true;
+  List<Tontine> _allTontines = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchTontines();
+  }
+
+  Future<void> _fetchTontines() async {
+    setState(() => _isLoading = true);
+    final results = await _tontineService.getMyTontines();
+    setState(() {
+      _allTontines = results;
+      _isLoading = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     const primaryColor = Color(0xFF6366F1);
     const darkColor = Color(0xFF0F172A);
+
+    // Filtrage des données selon le statut provenant du Back
+    final activeTontines = _allTontines.where((t) => t.status != 'finished').toList();
+    final finishedTontines = _allTontines.where((t) => t.status == 'finished').toList();
 
     return DefaultTabController(
       length: 2,
@@ -18,90 +46,66 @@ class GroupsScreen extends StatelessWidget {
         appBar: AppBar(
           backgroundColor: Colors.white,
           elevation: 0,
-          title: const Text("Mes Tontines", style: TextStyle(color: darkColor, fontWeight: FontWeight.bold)),
-          bottom: const TabBar(
+          title: const Text("Mes Tontines",
+            style: TextStyle(color: darkColor, fontWeight: FontWeight.bold)),
+          bottom: TabBar(
             labelColor: primaryColor,
-            unselectedLabelColor: Color(0xFF64748B),
+            unselectedLabelColor: const Color(0xFF64748B),
             indicatorColor: primaryColor,
-            indicatorWeight: 3,
-            tabs: [Tab(text: "En cours (2)"), Tab(text: "Terminées (1)")],
+            tabs: [
+              Tab(text: "En cours (${activeTontines.length})"),
+              Tab(text: "Terminées (${finishedTontines.length})")
+            ],
           ),
         ),
-        body: TabBarView(
-          children: [
-            // --- ONGLET EN COURS ---
-            ListView(
-              padding: const EdgeInsets.all(20),
+        body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : TabBarView(
               children: [
-                _buildDetailedGroupCard(
-                  context,
-                  name: "Épargne Voyage",
-                  role: "Gestionnaire",
-                  currentBeneficiary: "Awa Diop",
-                  progress: 0.75,
-                  costPerHead: "50.000 F",
-                  frequency: "15 jours",
-                  totalTarget: 600000,
-                  color: primaryColor,
-                  isFinished: false,
-                ),
-                const SizedBox(height: 16),
-                _buildDetailedGroupCard(
-                  context,
-                  name: "Projet Immobilier",
-                  role: "Membre",
-                  currentBeneficiary: "Moi",
-                  progress: 0.40,
-                  costPerHead: "200.000 F",
-                  frequency: "30 jours",
-                  totalTarget: 1000000,
-                  color: const Color(0xFF10B981),
-                  isFinished: false,
-                ),
+                _buildTontineList(activeTontines, primaryColor, false),
+                _buildTontineList(finishedTontines, Colors.grey, true),
               ],
             ),
-            // --- ONGLET TERMINÉES ---
-            ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                _buildDetailedGroupCard(
-                  context,
-                  name: "Tontine d'Urgence 2025",
-                  role: "Gestionnaire",
-                  currentBeneficiary: "Cycle Terminé",
-                  progress: 1.0, // Barre pleine
-                  costPerHead: "10.000 F",
-                  frequency: "7 jours",
-                  totalTarget: 100000,
-                  color: Colors.grey, // Couleur neutre pour le passé
-                  isFinished: true, // <--- IMPORTANT POUR TON TEST
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
 
-  Widget _buildDetailedGroupCard(
-    BuildContext context, {
-    required String name,
-    required String role,
-    required String currentBeneficiary,
-    required double progress,
-    required String costPerHead,
-    required String frequency,
-    required double totalTarget,
+  Widget _buildTontineList(List<Tontine> tontines, Color color, bool isFinished) {
+    if (tontines.isEmpty) {
+      return Center(child: Text("Aucune tontine ${isFinished ? 'terminée' : 'en cours'}"));
+    }
+    return RefreshIndicator(
+      onRefresh: _fetchTontines,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(20),
+        itemCount: tontines.length,
+        itemBuilder: (context, index) {
+          final tontine = tontines[index];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: _buildDetailedGroupCard(
+              context,
+              tontine: tontine,
+              color: color,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildDetailedGroupCard(BuildContext context, {
+    required Tontine tontine,
     required Color color,
-    required bool isFinished,
   }) {
+    bool isFinished = tontine.status == 'finished';
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: isFinished ? Colors.transparent : const Color(0xFFE2E8F0)),
-        boxShadow: isFinished ? [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)] : null,
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)],
       ),
       child: Column(
         children: [
@@ -113,58 +117,42 @@ class GroupsScreen extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(name, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: isFinished ? Colors.grey : Colors.black)),
-                    if (isFinished)
-                      _miniBadge("TERMINÉ", Colors.grey)
-                    else
-                      _miniBadge(role, color),
+                    Expanded(
+                      child: Text(tontine.name,
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold,
+                        color: isFinished ? Colors.grey : Colors.black)),
+                    ),
+                    _miniBadge(tontine.status.toUpperCase(), isFinished ? Colors.grey : color),
                   ],
                 ),
                 const SizedBox(height: 12),
                 LinearProgressIndicator(
-                  value: progress,
+                  value: (tontine.currentTurn ?? 0) / 10, // À adapter selon ton calcul de membres
                   backgroundColor: color.withOpacity(0.1),
-                  valueColor: AlwaysStoppedAnimation<Color>(isFinished ? Colors.grey : color),
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
                   minHeight: 6,
                 ),
                 const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    _infoColumn("Coût/Tête", costPerHead),
-                    _infoColumn("Fréquence", frequency),
-                    _infoColumn(isFinished ? "Statut" : "Bénéficiaire", currentBeneficiary),
+                    _infoColumn("Montant", "${tontine.amount} F"),
+                    _infoColumn("Cycle", "${tontine.frequencyDays} jrs"),
+                    _infoColumn("Statut", tontine.status),
                   ],
                 ),
               ],
             ),
           ),
           InkWell(
-            onTap: () {
-              // Création de membres fictifs pour le test
-              final List<Member> dummyMembers = [
-                Member(id: "m1", name: "Awa Diop", phoneNumber: "90000001"),
-                Member(id: "m2", name: "Jean Koffi", phoneNumber: "90000002"),
-                Member(id: "m3", name: "Moi", phoneNumber: "90000003"),
-              ];
-
-              // On crée l'objet Group avec le statut isFinished passé en paramètre
-              final selectedGroup = Group(
-                name: name,
-                totalAmount: totalTarget,
-                members: dummyMembers,
-                cycleDays: int.tryParse(frequency.split(' ')[0]) ?? 30,
-                isFinished: isFinished, // C'est ici que la magie opère pour le redémarrage
-              );
-
-              context.push('/home/group_detail', extra: selectedGroup);
-            },
+            onTap: () => context.push('/home/group_detail', extra: tontine),
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 14),
               decoration: BoxDecoration(
                 color: isFinished ? Colors.orange.withOpacity(0.1) : color.withOpacity(0.05),
-                borderRadius: const BorderRadius.only(bottomLeft: Radius.circular(20), bottomRight: Radius.circular(20)),
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(20), bottomRight: Radius.circular(20)),
               ),
               child: Center(
                 child: Text(
@@ -172,7 +160,6 @@ class GroupsScreen extends StatelessWidget {
                   style: TextStyle(
                     color: isFinished ? Colors.orange[800] : color,
                     fontWeight: FontWeight.bold,
-                    fontSize: 13,
                   ),
                 ),
               ),
@@ -183,6 +170,7 @@ class GroupsScreen extends StatelessWidget {
     );
   }
 
+  // --- Widgets de support (Identiques à ta version mais propres) ---
   Widget _infoColumn(String label, String value) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
