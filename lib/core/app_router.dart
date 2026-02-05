@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-// Import des écrans
+// Imports des modèles
+import '../models/tontine.dart';
+
+// Imports des écrans
 import '../screens/splash_screen.dart';
 import '../screens/welcome_screen.dart';
 import '../screens/login_screen.dart';
@@ -11,11 +14,11 @@ import '../screens/groups_screen.dart';
 import '../screens/create_group_screen.dart';
 import '../screens/group_detail_screen.dart';
 import '../screens/history_screen.dart';
+import '../screens/group_list_screen.dart'; // Import ajouté
 import '../screens/members_screen.dart';
 import '../screens/reports_screen.dart';
 
-// Import du modèle corrigé
-import '../models/tontine.dart';
+// Imports des widgets
 import '../widgets/scaffold_with_navbar.dart';
 
 class AppRouter {
@@ -25,6 +28,7 @@ class AppRouter {
     initialLocation: '/splash',
     navigatorKey: _rootNavigatorKey,
     routes: [
+      // --- ROUTES HORS NAVBAR ---
       GoRoute(
         path: '/splash',
         builder: (context, state) => const SplashScreen(),
@@ -42,7 +46,7 @@ class AppRouter {
         builder: (context, state) => const RegisterScreen(),
       ),
 
-      // --- STRUCTURE AVEC NAVBAR (ShellRoute) ---
+      // --- STRUCTURE AVEC NAVBAR (StatefulShellRoute) ---
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return ScaffoldWithNavBar(navigationShell: navigationShell);
@@ -58,19 +62,16 @@ class AppRouter {
                   GoRoute(
                     path: 'group_detail',
                     builder: (context, state) {
-                      // Correction : Utilisation du modèle Tontine et paramètre tontine
                       final tontine = state.extra as Tontine?;
-                      return tontine != null
-                          ? GroupDetailScreen(tontine: tontine)
-                          : const Scaffold(
-                              body: Center(child: Text('Tontine introuvable')),
-                            );
+                      if (tontine == null) {
+                        return const Scaffold(body: Center(child: Text('Erreur : Données manquantes')));
+                      }
+                      return GroupDetailScreen(tontine: tontine, currentUserId: 1);
                     },
                   ),
                   GoRoute(
                     path: 'create_group',
                     builder: (context, state) {
-                      // On passe l'objet tontine existant si on veut redémarrer un cycle
                       final tontine = state.extra as Tontine?;
                       return CreateGroupScreen(existingGroup: tontine);
                     },
@@ -78,6 +79,16 @@ class AppRouter {
                   GoRoute(
                     path: 'reports',
                     builder: (context, state) => const ReportsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'history',
+                    builder: (context, state) {
+                      final tontine = state.extra as Tontine?;
+                      if (tontine == null) {
+                        return const Scaffold(body: Center(child: Text('Erreur : Tontine manquante')));
+                      }
+                      return HistoryScreen(tontine: tontine);
+                    },
                   ),
                 ],
               ),
@@ -90,6 +101,18 @@ class AppRouter {
               GoRoute(
                 path: '/groups',
                 builder: (context, state) => const GroupsScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'detail',
+                    builder: (context, state) {
+                      final tontine = state.extra as Tontine?;
+                      if (tontine == null) {
+                        return const Scaffold(body: Center(child: Text('Erreur : Données manquantes')));
+                      }
+                      return GroupDetailScreen(tontine: tontine, currentUserId: 1);
+                    },
+                  ),
+                ],
               ),
             ],
           ),
@@ -104,12 +127,26 @@ class AppRouter {
             ],
           ),
 
-          // BRANCHE 3 : HISTORIQUE
+          // BRANCHE 3 : HISTORIQUE GLOBAL (CORRIGÉ)
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/history',
-                builder: (context, state) => const HistoryScreen(),
+                path: '/history_global',
+                builder: (context, state) => const GroupListScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'detail',
+                    builder: (context, state) {
+                      final tontine = state.extra as Tontine?;
+                      if (tontine == null) {
+                        return const Scaffold(
+                          body: Center(child: Text('Erreur : Tontine manquante')),
+                        );
+                      }
+                      return HistoryScreen(tontine: tontine);
+                    },
+                  ),
+                ],
               ),
             ],
           ),

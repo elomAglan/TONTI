@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../services/auth_service.dart'; // Import de ton service
+import 'package:shared_preferences/shared_preferences.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -25,7 +26,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // 2. Logique de connexion
-  Future<void> _handleLogin() async {
+Future<void> _handleLogin() async {
     if (_phoneController.text.isEmpty || _passwordController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Veuillez remplir tous les champs")),
@@ -42,20 +43,31 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
       if (response.statusCode == 200) {
-        // Succès ! Laravel renvoie {user, token}
+        // 1. Extraire le token ET les infos utilisateur
         final token = response.data['token'];
-        debugPrint("Connexion réussie, Token: $token");
+        final userData = response.data['user'];
+        final int userId = userData['id'];
 
-        // Navigation vers l'accueil
+        // 2. Sauvegarder dans les SharedPreferences
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('auth_token', token);
+        await prefs.setInt('user_id', userId);
+        await prefs.setString('user_name', userData['name'] ?? '');
+
+        // 3. LOG DE DEBUG
+        debugPrint("✅ Connexion réussie ! ID Utilisateur : $userId");
+
+        // 4. Navigation
         if (mounted) context.go('/home');
       } else {
-        // Erreur (401 identifiants incorrects par exemple)
+        // Cas où le code n'est pas 200 (ex: 401)
         final message = response.data['message'] ?? "Erreur de connexion";
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (e) {
+      debugPrint("Erreur Login: $e");
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Serveur injoignable. Vérifiez votre connexion.")),
+        const SnackBar(content: Text("Serveur injoignable ou erreur réseau")),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);

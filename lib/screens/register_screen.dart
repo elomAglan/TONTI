@@ -49,7 +49,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
       if (response.statusCode == 200) {
         // Succès : Laravel a retourné le token et l'utilisateur
-        context.go('/home');
+        context.go('/login');
       } else {
         // Erreur de validation (ex: 422 téléphone déjà utilisé)
         String errorMsg = response.data['message'] ?? "Erreur lors de l'inscription";

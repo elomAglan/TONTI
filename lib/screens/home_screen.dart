@@ -1,10 +1,81 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../models/group.dart';
-import '../models/member.dart';
+import '../models/tontine.dart';
+import '../services/dashboard_service.dart'; // Utilisation du nouveau service
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  bool _isLoading = true;
+
+  // Statistiques initiales
+  Map<String, dynamic> _stats = {
+    'total_to_collect': 0,
+    'recovery_rate': 0,
+    'late_alerts': 0,
+  };
+
+  List<Tontine> _recentTontines = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDashboardData();
+  }
+
+  /// Charge les données depuis le DashboardService
+  Future<void> _loadDashboardData() async {
+    if (!mounted) return;
+    setState(() => _isLoading = true);
+
+    try {
+      // Appel au nouveau service dédié au Dashboard
+      final data = await DashboardService().getStats();
+
+      if (!mounted) return;
+
+      setState(() {
+        // Mise à jour des compteurs (sécurisée avec des valeurs par défaut)
+        _stats = {
+          'total_to_collect': data['total_to_collect'] ?? 0,
+          'recovery_rate': data['recovery_rate'] ?? 0,
+          'late_alerts': data['late_alerts'] ?? 0,
+        };
+
+        // Conversion de la liste JSON en objets Tontine
+        if (data['active_groups'] != null && data['active_groups'] is List) {
+          _recentTontines = (data['active_groups'] as List)
+              .map((json) => Tontine.fromJson(json))
+              .toList();
+        } else {
+          _recentTontines = [];
+        }
+
+        _isLoading = false;
+      });
+    } catch (e) {
+      debugPrint("Erreur Dashboard: $e");
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text("Erreur de connexion au serveur"),
+            backgroundColor: Colors.redAccent,
+            action: SnackBarAction(
+              label: "Réessayer",
+              textColor: Colors.white,
+              onPressed: _loadDashboardData,
+            ),
+          ),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,171 +89,97 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         elevation: 0,
         backgroundColor: Colors.white,
-        centerTitle: false,
         title: const Text(
           "Tableau de bord",
           style: TextStyle(color: darkColor, fontWeight: FontWeight.bold, fontSize: 20),
         ),
         actions: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.notifications_none_rounded, color: darkColor),
-                onPressed: () {
-                  // Optionnel : naviguer vers une page de notifications
-                },
-              ),
-              Positioned(
-                right: 12,
-                top: 12,
-                child: Container(
-                  height: 8,
-                  width: 8,
-                  decoration: BoxDecoration(
-                    color: Colors.red,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 1.5)
-                  ),
-                ),
-              )
-            ],
-          ),
-          const Padding(
-            padding: EdgeInsets.only(right: 16, left: 8),
-            child: CircleAvatar(
-              radius: 16,
-              backgroundImage: NetworkImage('https://i.pravatar.cc/150?u=gemini'),
-            ),
-          ),
+          _buildNotificationIcon(darkColor, (_stats['late_alerts'] ?? 0) > 0),
+          const SizedBox(width: 8),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () async => {},
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // --- STATS GLOBALES ---
-              Row(
+        onRefresh: _loadDashboardData,
+        color: primaryColor,
+        child: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _statCard("Total à collecter", "2.400.000 F", primaryColor, Icons.account_balance_wallet_rounded),
-                  const SizedBox(width: 12),
-                  _statCard("Taux de recouvrement", "92%", secondaryColor, Icons.verified_user_rounded),
-                ],
-              ),
-
-              const SizedBox(height: 25),
-              _buildSectionTitle(darkColor, "Actions rapides"),
-              const SizedBox(height: 12),
-              _buildQuickActions(context, primaryColor),
-
-              const SizedBox(height: 25),
-              // Bannière d'alerte cliquable vers les rapports
-              GestureDetector(
-                onTap: () => context.go('/reports'),
-                child: _buildAlertBanner(warningColor)
-              ),
-
-              const SizedBox(height: 25),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _buildSectionTitle(darkColor, "Mes tontines en cours"),
-                  TextButton(
-                    onPressed: () => context.go('/groups'),
-                    child: const Text("Voir tout", style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold)),
+                  // --- CARTES DE STATISTIQUES ---
+                  Row(
+                    children: [
+                      _statCard("À recevoir", "${_stats['total_to_collect']} F", primaryColor, Icons.account_balance_wallet_rounded),
+                      const SizedBox(width: 12),
+                      _statCard("Recouvrement", "${_stats['recovery_rate']}%", secondaryColor, Icons.verified_user_rounded),
+                    ],
                   ),
+                  const SizedBox(height: 25),
+
+                  _buildSectionTitle(darkColor, "Actions rapides"),
+                  const SizedBox(height: 12),
+                  _buildQuickActions(context, primaryColor),
+                  const SizedBox(height: 25),
+
+                  // --- BANNIÈRE D'ALERTE (SI RETARD) ---
+                  if ((_stats['late_alerts'] ?? 0) > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 25),
+                      child: GestureDetector(
+                        onTap: () => context.push('/reports'), // Redirige vers les stats/retards
+                        child: _buildAlertBanner(warningColor, _stats['late_alerts']),
+                      ),
+                    ),
+
+                  // --- LISTE DES TONTINES ---
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _buildSectionTitle(darkColor, "Mes tontines"),
+                      TextButton(
+                        onPressed: () => context.push('/groups'),
+                        child: const Text("Voir tout", style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold)),
+                      ),
+                    ],
+                  ),
+
+                  if (_recentTontines.isEmpty)
+                    _buildEmptyState()
+                  else
+                    ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: _recentTontines.length,
+                      separatorBuilder: (context, index) => const SizedBox(height: 16),
+                      itemBuilder: (context, index) {
+                        return _buildGroupCard(
+                          context,
+                          tontine: _recentTontines[index],
+                          accentColor: primaryColor,
+                        );
+                      },
+                    ),
+                  const SizedBox(height: 100), // Espace pour le scroll
                 ],
               ),
-
-              // Carte 1 : Admin
-              _buildGroupCard(
-                context,
-                name: "Tontine Famille - Immo",
-                collected: 350000,
-                total: 500000,
-                membersCount: 10,
-                nextDate: "05 Mars",
-                isAdmin: true,
-                accentColor: primaryColor,
-              ),
-              const SizedBox(height: 16),
-
-              // Carte 2 : Membre
-              _buildGroupCard(
-                context,
-                name: "Cercle des Amis",
-                collected: 100000,
-                total: 100000,
-                membersCount: 5,
-                nextDate: "Payé",
-                isAdmin: false,
-                accentColor: secondaryColor,
-              ),
-
-              const SizedBox(height: 100),
-            ],
-          ),
-        ),
+            ),
       ),
     );
   }
 
-  // --- ACTIONS RAPIDES LIÉES AUX ROUTES ---
-  Widget _buildQuickActions(BuildContext context, Color primary) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        // Utilise le sous-chemin de /home défini dans AppRouter
-        _actionBtn(context, "Nouveau", Icons.add_circle_outline_rounded, primary, '/home/create_group'),
-        // Simule l'encaissement en ouvrant une tontine existante (par exemple)
-        _actionBtn(context, "Encaisser", Icons.download_rounded, primary, '/groups'),
-        _actionBtn(context, "Membres", Icons.people_alt_outlined, primary, '/members'),
-        _actionBtn(context, "Performance", Icons.bar_chart_rounded, primary, '/reports'),
-      ],
-    );
-  }
+  // --- COMPOSANTS UI ---
 
-  Widget _actionBtn(BuildContext context, String label, IconData icon, Color color, String route) {
-    return Column(
-      children: [
-        Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: () => context.push(route),
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              height: 60,
-              width: 60,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFEDF2F7)),
-              ),
-              child: Icon(icon, color: color, size: 26),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF4A5568))),
-      ],
-    );
-  }
+Widget _buildGroupCard(BuildContext context, {required Tontine tontine, required Color accentColor}) {
+    // Correction : on utilise ?? 0 pour s'assurer que current n'est pas nul
+    final members = tontine.membersCount > 0 ? tontine.membersCount : 1;
+    final current = tontine.currentTurn ?? 0; // Ajout du ?? 0 ici
+    final progress = (current / members).clamp(0.0, 1.0);
 
-  Widget _buildGroupCard(BuildContext context,
-      {required String name,
-      required double collected,
-      required double total,
-      required int membersCount,
-      required String nextDate,
-      required bool isAdmin,
-      required Color accentColor}) {
-
-    final progress = (collected / total).clamp(0.0, 1.0);
-    final remaining = total - collected;
+    // Si l'utilisateur est le créateur (ID stocké localement ou récupéré)
+    final bool isAdmin = tontine.creatorId != null;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -202,9 +199,9 @@ class HomeScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A202C))),
+                    Text(tontine.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A202C))),
                     const SizedBox(height: 2),
-                    Text("$membersCount membres actifs", style: const TextStyle(color: Color(0xFF718096), fontSize: 12)),
+                    Text("${tontine.membersCount} membres", style: const TextStyle(color: Color(0xFF718096), fontSize: 12)),
                   ],
                 ),
               ),
@@ -215,8 +212,8 @@ class HomeScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(progress == 1.0 ? "Collecte terminée" : "Collecte du tour", style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-              Text("${(progress * 100).toInt()}%", style: TextStyle(fontWeight: FontWeight.bold, color: progress == 1.0 ? Colors.green : accentColor)),
+              Text("Tour actuel : $current", style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+              Text("${(progress * 100).toInt()}%", style: TextStyle(fontWeight: FontWeight.bold, color: accentColor)),
             ],
           ),
           const SizedBox(height: 8),
@@ -225,34 +222,25 @@ class HomeScreen extends StatelessWidget {
             child: LinearProgressIndicator(
               value: progress,
               backgroundColor: const Color(0xFFEDF2F7),
-              valueColor: AlwaysStoppedAnimation<Color>(progress == 1.0 ? Colors.green : accentColor),
+              valueColor: AlwaysStoppedAnimation<Color>(accentColor),
               minHeight: 10,
             ),
           ),
           const SizedBox(height: 20),
           Row(
             children: [
-              _infoDetail("Reste", remaining == 0 ? "Complet" : "${remaining.toInt()} F"),
+              _infoDetail("Cotisation", "${tontine.amount.toInt()} F"),
               const Spacer(),
-              _infoDetail("Échéance", nextDate),
+              _infoDetail("Statut", tontine.status.toUpperCase()),
               const Spacer(),
               ElevatedButton(
-                onPressed: () {
-                  // Création d'un objet Group fictif pour la navigation
-                  final selectedGroup = Group(
-                    name: name,
-                    totalAmount: total,
-                    members: [Member(id: "1", name: "Membre Test", phoneNumber: "0000")],
-                    isFinished: progress == 1.0,
-                  );
-                  context.push('/home/group_detail', extra: selectedGroup);
-                },
+                onPressed: () => context.push('/home/group_detail', extra: tontine),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: progress == 1.0 ? Colors.green : const Color(0xFF0F172A),
+                  backgroundColor: const Color(0xFF0F172A),
                   foregroundColor: Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                 ),
                 child: Text(isAdmin ? "Gérer" : "Détails"),
               ),
@@ -263,51 +251,112 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  // --- WIDGETS DE STYLE ---
-
-  Widget _buildSectionTitle(Color color, String title) {
-    return Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color));
-  }
-
-  Widget _statCard(String title, String value, Color color, IconData icon) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFEDF2F7)),
-        ),
+  Widget _buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(height: 12),
-            Text(title, style: const TextStyle(color: Color(0xFF718096), fontSize: 11)),
-            Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            Icon(Icons.layers_clear_outlined, size: 50, color: Colors.grey[400]),
+            const SizedBox(height: 10),
+            Text("Aucune tontine active pour le moment", style: TextStyle(color: Colors.grey[600])),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildAlertBanner(Color color) {
+  // --- STYLING HELPERS ---
+
+  Widget _statCard(String title, String value, Color color, IconData icon) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFFEDF2F7))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color, size: 22),
+            const SizedBox(height: 12),
+            Text(title, style: const TextStyle(color: Color(0xFF718096), fontSize: 11)),
+            Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActions(BuildContext context, Color primary) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _actionBtn(context, "Nouveau", Icons.add_circle_outline_rounded, primary, '/home/create_group'),
+        _actionBtn(context, "Groupes", Icons.grid_view_rounded, primary, '/groups'),
+        _actionBtn(context, "Membres", Icons.people_alt_outlined, primary, '/members'),
+        _actionBtn(context, "Stats", Icons.bar_chart_rounded, primary, '/reports'),
+      ],
+    );
+  }
+
+  Widget _actionBtn(BuildContext context, String label, IconData icon, Color color, String route) {
+    return Column(
+      children: [
+        InkWell(
+          onTap: () => context.push(route),
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            height: 60, width: 60,
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFEDF2F7))),
+            child: Icon(icon, color: color, size: 26),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+      ],
+    );
+  }
+
+  Widget _buildAlertBanner(Color color, int count) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.2)),
-      ),
+      decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(16), border: Border.all(color: color.withOpacity(0.2))),
       child: Row(
         children: [
           Icon(Icons.info_outline, color: color),
           const SizedBox(width: 12),
-          const Expanded(child: Text("2 retards de paiement détectés ce mois-ci.", style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
+          Expanded(child: Text("$count membre(s) en retard de paiement !", style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
           const Icon(Icons.chevron_right, size: 16),
         ],
       ),
     );
+  }
+
+  Widget _buildNotificationIcon(Color color, bool hasAlert) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        IconButton(
+          icon: Icon(Icons.notifications_none_rounded, color: color),
+          onPressed: () {}
+        ),
+        if (hasAlert)
+          Positioned(
+            right: 12, top: 12,
+            child: Container(
+              height: 8, width: 8,
+              decoration: BoxDecoration(
+                color: Colors.red,
+                shape: BoxShape.circle, // <-- LA CORRECTION EST ICI
+                border: Border.all(color: Colors.white, width: 1.5),
+              ),
+            ),
+          )
+      ],
+    );
+  }
+
+  Widget _buildSectionTitle(Color color, String title) {
+    return Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color));
   }
 
   Widget _infoDetail(String label, String value) {

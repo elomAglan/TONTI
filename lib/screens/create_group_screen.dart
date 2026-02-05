@@ -54,7 +54,6 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     setState(() => _isLoading = true);
 
     try {
-      // On utilise la méthode du service qui renvoie la Map (avec l'ID)
       final responseData = await _tontineService.createTontine(
         name: _nameController.text,
         amount: double.parse(_amountController.text),
@@ -224,7 +223,8 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           minimumSize: const Size(double.infinity, 56),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
-        onPressed: _currentStep == 0 ? _submitTontineBase : () => context.go('/home'),
+        // MODIFICATION ICI : On redirige vers /login au lieu de /home
+        onPressed: _currentStep == 0 ? _submitTontineBase : () => context.go('/groups'),
         child: Text(_currentStep == 0 ? "Créer le groupe" : "Terminer",
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
