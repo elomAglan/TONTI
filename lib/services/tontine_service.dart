@@ -42,19 +42,34 @@ class TontineService {
   // --- 1. LECTURE DES DONNÉES ---
 
   Future<List<Tontine>> getMyTontines() async {
-    try {
-      final options = await _getAuthOptions();
-      final response = await _dio.get('/tontines', options: options);
-      if (response.statusCode == 200 && response.data['success'] == true) {
-        final List list = response.data['data'] ?? [];
-        return list.map((item) => Tontine.fromJson(item)).toList();
+      try {
+        final options = await _getAuthOptions();
+        final response = await _dio.get('/tontines', options: options);
+
+        // LOG DE DEBUG : Clique sur l'onglet "Debug Console" dans VS Code pour voir ça
+        debugPrint("RAW API DATA: ${response.data}");
+
+        if (response.statusCode == 200 && response.data['success'] == true) {
+          final List list = response.data['data'] ?? [];
+
+          // Utilisation d'une boucle try-catch interne pour ne pas tout bloquer
+          // si une seule tontine a un problème de format
+          return list.map((item) {
+            try {
+              return Tontine.fromJson(item);
+            } catch (e) {
+              debugPrint("Erreur de parsing sur une tontine: $e");
+              return null;
+            }
+          }).whereType<Tontine>().toList(); // On ignore les tontines corrompues
+        }
+        return [];
+      } catch (e) {
+        debugPrint("Erreur fatale getMyTontines: $e");
+        return [];
       }
-      return [];
-    } catch (e) {
-      debugPrint("Erreur getMyTontines: $e");
-      return [];
     }
-  }
+
 
   Future<Map<String, dynamic>?> getPaymentStatus(int tontineId) async {
     try {
@@ -226,6 +241,7 @@ class TontineService {
       return false;
     }
   }
+
 
 
 }

@@ -1,15 +1,19 @@
 class Member {
-  final String id;
+  final int id;
   final String name;
   final String? phoneNumber;
-  final bool isVirtual;
-  bool hasPaid;
 
   Member({
     required this.id,
     required this.name,
     this.phoneNumber,
-    this.isVirtual = false,
-    this.hasPaid = false,
   });
+
+  factory Member.fromJson(Map<String, dynamic> json) {
+    return Member(
+      id: json['id'] is String ? int.parse(json['id']) : json['id'],
+      name: json['name'] ?? 'Inconnu',
+      phoneNumber: json['phone']?.toString(), // Correspond au 'phone' de Laravel
+    );
+  }
 }

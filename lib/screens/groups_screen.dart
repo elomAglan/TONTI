@@ -234,7 +234,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      isFinished ? "VOIR LE RÉSUMÉ" : "GÉRER LA TONTINE",
+                      isFinished ? "VOIR LE RÉSUMÉ" : "DÉTAILS DE LA TONTINE",
                       style: TextStyle(
                           color: isFinished ? Colors.green[700] : color,
                           fontWeight: FontWeight.bold,

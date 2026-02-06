@@ -8,6 +8,10 @@ class Tontine {
   final int? currentTurn;
   final int membersCount;
 
+  // NOUVEAUX CHAMPS POUR LES STATS DU DASHBOARD
+  final int paidCount;
+  final String beneficiaryName;
+
   Tontine({
     required this.id,
     required this.name,
@@ -17,17 +21,13 @@ class Tontine {
     required this.creatorId,
     this.currentTurn,
     this.membersCount = 1,
+    this.paidCount = 0, // Valeur par défaut
+    this.beneficiaryName = "À déterminer", // Valeur par défaut
   });
 
   factory Tontine.fromJson(Map<String, dynamic> json) {
-    // On extrait la liste des utilisateurs si elle existe
-    // Ton Laravel envoie 'users' d'après ton code source
     final dynamic usersData = json['users'] ?? json['members'];
 
-    // On détermine le nombre de membres :
-    // 1. Soit via une clé de comptage direct (users_count ou members_count)
-    // 2. Soit en comptant la longueur de la liste extraite ci-dessus
-    // 3. Sinon par défaut 1
     int count = 1;
     if (json['users_count'] != null) {
       count = int.tryParse(json['users_count'].toString()) ?? 1;
@@ -46,6 +46,10 @@ class Tontine {
       creatorId: int.tryParse(json['creator_id']?.toString() ?? '0') ?? 0,
       currentTurn: int.tryParse(json['current_turn']?.toString() ?? json['current_round']?.toString() ?? ''),
       membersCount: count > 0 ? count : 1,
+
+      // MAPPING DES NOUVEAUX CHAMPS (venant du DashboardController Laravel)
+      paidCount: int.tryParse(json['paid_count']?.toString() ?? '0') ?? 0,
+      beneficiaryName: json['beneficiary_name']?.toString() ?? "À déterminer",
     );
   }
 
@@ -59,6 +63,8 @@ class Tontine {
       'creator_id': creatorId,
       'current_turn': currentTurn,
       'members_count': membersCount,
+      'paid_count': paidCount,
+      'beneficiary_name': beneficiaryName,
     };
   }
 }
