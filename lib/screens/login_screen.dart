@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../services/auth_service.dart'; // Import de ton service
+import '../services/auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -11,7 +11,6 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  // 1. Déclaration des contrôleurs et du service
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final AuthService _authService = AuthService();
@@ -25,49 +24,47 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // 2. Logique de connexion
-Future<void> _handleLogin() async {
-    if (_phoneController.text.isEmpty || _passwordController.text.isEmpty) {
+  Future<void> _handleLogin() async {
+    // Validation : 8 chiffres requis pour le numéro au Togo
+    if (_phoneController.text.length != 8 || _passwordController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Veuillez remplir tous les champs")),
+        const SnackBar(content: Text("Veuillez saisir un numéro valide (8 chiffres) et un mot de passe")),
       );
       return;
     }
 
     setState(() => _isLoading = true);
 
+    // On ajoute le préfixe +228 automatiquement avant l'envoi au service
+    final String fullPhone = "+228${_phoneController.text.trim()}";
+
     try {
       final response = await _authService.login(
-        _phoneController.text.trim(),
+        fullPhone,
         _passwordController.text,
       );
 
       if (response.statusCode == 200) {
-        // 1. Extraire le token ET les infos utilisateur
         final token = response.data['token'];
         final userData = response.data['user'];
         final int userId = userData['id'];
 
-        // 2. Sauvegarder dans les SharedPreferences
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('auth_token', token);
         await prefs.setInt('user_id', userId);
         await prefs.setString('user_name', userData['name'] ?? '');
 
-        // 3. LOG DE DEBUG
-        debugPrint("✅ Connexion réussie ! ID Utilisateur : $userId");
+        debugPrint("✅ Connexion réussie ! Numéro : $fullPhone");
 
-        // 4. Navigation
         if (mounted) context.go('/home');
       } else {
-        // Cas où le code n'est pas 200 (ex: 401)
-        final message = response.data['message'] ?? "Erreur de connexion";
+        final message = response.data['message'] ?? "Identifiants incorrects";
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (e) {
       debugPrint("Erreur Login: $e");
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Serveur injoignable ou erreur réseau")),
+        const SnackBar(content: Text("Erreur de connexion : vérifiez vos accès réseau")),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -99,7 +96,6 @@ Future<void> _handleLogin() async {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const SizedBox(height: 15),
-                  // Barre de retour
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -117,9 +113,7 @@ Future<void> _handleLogin() async {
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 40),
-
                   ShaderMask(
                     shaderCallback: (bounds) => const LinearGradient(colors: [primaryColor, luxuryPurple]).createShader(bounds),
                     child: const Text(
@@ -129,19 +123,20 @@ Future<void> _handleLogin() async {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    "Heureux de vous revoir sur TONTI.",
+                    "Entrez vos accès pour gérer vos tontines.",
                     style: TextStyle(color: Color(0xFF64748B), fontSize: 16, fontWeight: FontWeight.w500),
                   ),
-
                   const SizedBox(height: 45),
 
-                  // 3. Liaison avec les controllers
+                  // INPUT NUMÉRO AVEC PRÉFIXE +228
                   _buildTontiInput(
-                    label: "Numéro de téléphone",
+                    label: "Votre numéro de téléphone",
                     icon: Icons.phone_android_rounded,
-                    hint: "+228 98 80 16 67",
+                    hint: "90 00 00 00",
                     keyboardType: TextInputType.phone,
                     controller: _phoneController,
+                    prefix: "+228 ",
+                    maxLength: 8,
                   ),
                   const SizedBox(height: 25),
                   _buildTontiInput(
@@ -159,10 +154,8 @@ Future<void> _handleLogin() async {
                       child: Text("Oublié ?", style: TextStyle(color: primaryColor.withOpacity(0.8), fontWeight: FontWeight.w700)),
                     ),
                   ),
-
                   const SizedBox(height: 20),
 
-                  // BOUTON DE CONNEXION
                   GestureDetector(
                     onTap: _isLoading ? null : _handleLogin,
                     child: Container(
@@ -177,14 +170,12 @@ Future<void> _handleLogin() async {
                       ),
                       child: Center(
                         child: _isLoading
-                          ? const CircularProgressIndicator(color: Colors.white)
+                          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                           : const Text("Se connecter", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 35),
-
                   Center(
                     child: TextButton(
                       onPressed: () => context.push('/register'),
@@ -208,7 +199,6 @@ Future<void> _handleLogin() async {
     );
   }
 
-  // Widget Input avec Controller ajouté
   Widget _buildTontiInput({
     required String label,
     required IconData icon,
@@ -216,6 +206,8 @@ Future<void> _handleLogin() async {
     required TextEditingController controller,
     bool isPassword = false,
     TextInputType keyboardType = TextInputType.text,
+    String? prefix,
+    int? maxLength,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,8 +226,12 @@ Future<void> _handleLogin() async {
             controller: controller,
             obscureText: isPassword,
             keyboardType: keyboardType,
+            maxLength: maxLength,
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
             decoration: InputDecoration(
+              counterText: "", // Cache le compteur de caractères
+              prefixText: prefix,
+              prefixStyle: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 16),
               prefixIcon: Icon(icon, color: const Color(0xFF6366F1), size: 20),
               hintText: hint,
               hintStyle: TextStyle(color: Colors.grey.shade300, fontSize: 15),

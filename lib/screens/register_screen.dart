@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:dio/dio.dart'; // Import pour gérer les réponses
-import '../services/auth_service.dart'; // Importe ton service ici
+import '../services/auth_service.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -19,7 +18,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final AuthService _authService = AuthService();
   bool _isLoading = false;
 
-  // Libérer la mémoire
   @override
   void dispose() {
     _nameController.dispose();
@@ -28,30 +26,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  // 2. FONCTION DE SOUMISSION
+  // 2. FONCTION DE SOUMISSION CORRIGÉE
   Future<void> _handleRegister() async {
-    // Validation basique
-    if (_nameController.text.isEmpty || _phoneController.text.isEmpty || _passwordController.text.isEmpty) {
+    // Validation spécifique au Togo (8 chiffres)
+    if (_nameController.text.isEmpty || _phoneController.text.length != 8 || _passwordController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Veuillez remplir tous les champs")),
+        const SnackBar(content: Text("Veuillez saisir un nom, un numéro valide (8 chiffres) et un mot de passe")),
       );
       return;
     }
 
     setState(() => _isLoading = true);
 
+    // Concaténation automatique du préfixe Togo
+    final String fullPhone = "+228${_phoneController.text.trim()}";
+
     try {
       final response = await _authService.register(
         name: _nameController.text.trim(),
-        phone: _phoneController.text.trim(),
+        phone: fullPhone, // Envoi du numéro complet
         password: _passwordController.text,
       );
 
-      if (response.statusCode == 200) {
-        // Succès : Laravel a retourné le token et l'utilisateur
-        context.go('/login');
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Compte créé ! Connectez-vous."), backgroundColor: Colors.green),
+          );
+          context.go('/login');
+        }
       } else {
-        // Erreur de validation (ex: 422 téléphone déjà utilisé)
         String errorMsg = response.data['message'] ?? "Erreur lors de l'inscription";
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMsg)));
       }
@@ -60,7 +64,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         const SnackBar(content: Text("Impossible de contacter le serveur")),
       );
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -68,7 +72,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     const Color primaryColor = Color(0xFF6366F1);
     const Color luxuryPurple = Color(0xFFA855F7);
-    const Color accentColor = Color(0xFF0F172A);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -84,17 +87,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const SizedBox(height: 15),
-                  // BARRE DE NAVIGATION (Inchangée)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IconButton(onPressed: () => context.pop(), icon: const Icon(Icons.arrow_back_ios_new_rounded)),
-                      // ... ton icône wallet
-                    ],
+                  IconButton(
+                    onPressed: () => context.pop(),
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20)
                   ),
 
                   const SizedBox(height: 35),
-                  // TITRE (Inchangé)
                   ShaderMask(
                     shaderCallback: (bounds) => const LinearGradient(colors: [primaryColor, luxuryPurple]).createShader(bounds),
                     child: const Text("Rejoindre\nTONTI", style: TextStyle(fontSize: 40, fontWeight: FontWeight.w900, color: Colors.white, height: 1.1)),
@@ -102,33 +100,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                   const SizedBox(height: 40),
 
-                  // 3. UTILISATION DES CONTROLLERS DANS LES INPUTS
                   _buildTontiInput(
                     label: "Nom complet",
                     icon: Icons.person_outline_rounded,
-                    hint: "Ex: Jean Dupont",
-                    controller: _nameController, // AJOUTÉ
+                    hint: "Ex: Koffi Mensah",
+                    controller: _nameController,
                   ),
                   const SizedBox(height: 20),
+
+                  // INPUT NUMÉRO AVEC PRÉFIXE +228 AUTOMATIQUE
                   _buildTontiInput(
                     label: "Numéro de téléphone",
                     icon: Icons.phone_android_rounded,
-                    hint: "+228 98 80 16 67",
+                    hint: "90 00 00 00",
                     keyboardType: TextInputType.phone,
-                    controller: _phoneController, // AJOUTÉ
+                    controller: _phoneController,
+                    prefix: "+228 ", // Ajouté
+                    maxLength: 8,    // Ajouté
                   ),
+
                   const SizedBox(height: 20),
                   _buildTontiInput(
                     label: "Mot de passe",
                     icon: Icons.lock_outline_rounded,
                     hint: "••••••••",
                     isPassword: true,
-                    controller: _passwordController, // AJOUTÉ
+                    controller: _passwordController,
                   ),
 
                   const SizedBox(height: 40),
 
-                  // 4. BOUTON D'ACTION AVEC ÉTAT DE CHARGEMENT
                   GestureDetector(
                     onTap: _isLoading ? null : _handleRegister,
                     child: Container(
@@ -137,17 +138,34 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(colors: [primaryColor, luxuryPurple]),
                         borderRadius: BorderRadius.circular(18),
+                        boxShadow: [
+                          BoxShadow(color: primaryColor.withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 6))
+                        ]
                       ),
                       child: Center(
                         child: _isLoading
-                          ? const CircularProgressIndicator(color: Colors.white)
+                          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                           : const Text("S'inscrire maintenant", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
                       ),
                     ),
                   ),
 
                   const SizedBox(height: 25),
-                  // LIEN VERS CONNEXION (Inchangé)
+                  Center(
+                    child: TextButton(
+                      onPressed: () => context.go('/login'),
+                      child: RichText(
+                        text: const TextSpan(
+                          style: TextStyle(color: Color(0xFF64748B), fontSize: 15),
+                          children: [
+                            TextSpan(text: "Déjà membre ? "),
+                            TextSpan(text: "Se connecter", style: TextStyle(color: primaryColor, fontWeight: FontWeight.w800)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
                 ],
               ),
             ),
@@ -157,14 +175,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  // AJOUT DU PARAMÈTRE CONTROLLER DANS LE WIDGET RÉUTILISABLE
   Widget _buildTontiInput({
     required String label,
     required IconData icon,
     required String hint,
-    required TextEditingController controller, // AJOUTÉ
+    required TextEditingController controller,
     bool isPassword = false,
     TextInputType keyboardType = TextInputType.text,
+    String? prefix,
+    int? maxLength,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -174,14 +193,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF1E293B), fontSize: 14)),
         ),
         Container(
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE2E8F0))),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE2E8F0))
+          ),
           child: TextField(
-            controller: controller, // LIEN AVEC LE CONTROLLER
+            controller: controller,
             obscureText: isPassword,
             keyboardType: keyboardType,
+            maxLength: maxLength,
+            style: const TextStyle(fontWeight: FontWeight.w600),
             decoration: InputDecoration(
+              counterText: "", // Masque le compteur 0/8
+              prefixText: prefix,
+              prefixStyle: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black, fontSize: 16),
               prefixIcon: Icon(icon, color: const Color(0xFF6366F1), size: 20),
               hintText: hint,
+              hintStyle: TextStyle(color: Colors.grey[300]),
               border: InputBorder.none,
               contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 15),
             ),
