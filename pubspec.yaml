@@ -13,11 +13,11 @@ dependencies:
 
   # Navigation & Architecture
   go_router: ^14.0.0
-  dio: ^5.4.0
+  dio: ^5.11.1
   flutter_secure_storage: ^9.0.0
-  provider: ^6.1.1
-  shared_preferences: ^2.2.0
-  intl: ^0.19.0
+  provider: ^6.1.6
+  shared_preferences: ^2.5.6
+  intl: ^0.20.3
 
   # Visualisation & Graphiques
   fl_chart: ^0.70.0
