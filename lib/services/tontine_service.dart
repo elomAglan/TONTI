@@ -1,95 +1,65 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../core/api_client.dart';
 import '../models/tontine.dart';
 
+/// Résultat d'une action sur une tontine, prêt à afficher.
+class ActionResult {
+  const ActionResult({required this.success, required this.message, this.data});
+
+  final bool success;
+  final String message;
+  final dynamic data;
+}
+
 class TontineService {
-  // --- PATTERN SINGLETON ---
-  static final TontineService _instance = TontineService._internal();
-  factory TontineService() => _instance;
+  TontineService({Dio? client}) : _dio = client ?? _shared;
 
-  final _storage = const FlutterSecureStorage();
-  late Dio _dio;
+  static final Dio _shared = createApiClient();
+  final Dio _dio;
 
-  TontineService._internal() {
-    _dio = Dio(BaseOptions(
-      // 10.0.2.2 pour l'émulateur Android vers le localhost Laravel
-      baseUrl: "http://10.0.2.2:8000/api",
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-      },
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 15),
-      validateStatus: (status) => status! < 500,
-    ));
+  // --- 1. LECTURE ---
 
-    if (kDebugMode) {
-      _dio.interceptors.add(LogInterceptor(
-        requestBody: true,
-        responseBody: true,
-        logPrint: (obj) => debugPrint(obj.toString()),
-      ));
-    }
-  }
-
-  /// Récupère dynamiquement les options avec le Token JWT pour chaque appel
-  Future<Options> _getAuthOptions() async {
-    final token = await _storage.read(key: 'jwt_token');
-    return Options(headers: {'Authorization': 'Bearer $token'});
-  }
-
-  // --- 1. LECTURE DES DONNÉES ---
-
+  /// Tontines de l'utilisateur. Une tontine mal formée est ignorée
+  /// au lieu de faire échouer toute la liste.
   Future<List<Tontine>> getMyTontines() async {
-      try {
-        final options = await _getAuthOptions();
-        final response = await _dio.get('/tontines', options: options);
+    try {
+      final response = await _dio.get('/tontines');
+      final data = response.data;
+      if (response.statusCode != 200 || data is! Map || data['success'] != true) return [];
 
-        // LOG DE DEBUG : Clique sur l'onglet "Debug Console" dans VS Code pour voir ça
-        debugPrint("RAW API DATA: ${response.data}");
-
-        if (response.statusCode == 200 && response.data['success'] == true) {
-          final List list = response.data['data'] ?? [];
-
-          // Utilisation d'une boucle try-catch interne pour ne pas tout bloquer
-          // si une seule tontine a un problème de format
-          return list.map((item) {
+      final list = data['data'];
+      if (list is! List) return [];
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map((item) {
             try {
               return Tontine.fromJson(item);
             } catch (e) {
-              debugPrint("Erreur de parsing sur une tontine: $e");
+              debugPrint('Tontine ignorée (format invalide): $e');
               return null;
             }
-          }).whereType<Tontine>().toList(); // On ignore les tontines corrompues
-        }
-        return [];
-      } catch (e) {
-        debugPrint("Erreur fatale getMyTontines: $e");
-        return [];
-      }
-    }
-
-
-  Future<Map<String, dynamic>?> getPaymentStatus(int tontineId) async {
-    try {
-      final options = await _getAuthOptions();
-      final response = await _dio.get('/tontines/$tontineId/payment-status', options: options);
-      return response.statusCode == 200 ? response.data['data'] : null;
-    } catch (e) {
-      debugPrint("Erreur getPaymentStatus: $e");
-      return null;
+          })
+          .whereType<Tontine>()
+          .toList();
+    } on DioException catch (e) {
+      debugPrint('Erreur getMyTontines: ${e.type}');
+      return [];
     }
   }
 
-  Future<List<dynamic>> getDebtors(int tontineId) async {
+  Future<Map<String, dynamic>?> getPaymentStatus(int tontineId) async {
     try {
-      final options = await _getAuthOptions();
-      final response = await _dio.get('/tontines/$tontineId/debtors', options: options);
-      return response.statusCode == 200 ? response.data['data'] : [];
-    } catch (e) {
-      debugPrint("Erreur getDebtors: $e");
-      return [];
+      final response = await _dio.get('/tontines/$tontineId/payment-status');
+      final data = response.data;
+      if (response.statusCode == 200 && data is Map && data['data'] is Map) {
+        return Map<String, dynamic>.from(data['data'] as Map);
+      }
+      return null;
+    } on DioException catch (e) {
+      debugPrint('Erreur getPaymentStatus: ${e.type}');
+      return null;
     }
   }
 
@@ -99,149 +69,68 @@ class TontineService {
     required String name,
     required double amount,
     required int days,
-    double? lateFee,
+    double lateFee = 0,
   }) async {
     try {
-      final options = await _getAuthOptions();
       final response = await _dio.post(
         '/tontines',
-        data: {
-          'name': name,
-          'amount': amount,
-          'frequency_days': days,
-          'late_fee': lateFee ?? 0,
-        },
-        options: options,
+        data: {'name': name, 'amount': amount, 'frequency_days': days, 'late_fee': lateFee},
       );
-      return response.statusCode == 201 ? response.data['data'] : null;
-    } catch (e) {
-      debugPrint("Erreur createTontine: $e");
+      final data = response.data;
+      if (response.statusCode == 201 && data is Map && data['data'] is Map) {
+        return Map<String, dynamic>.from(data['data'] as Map);
+      }
+      return null;
+    } on DioException catch (e) {
+      debugPrint('Erreur createTontine: ${e.type}');
       return null;
     }
   }
 
-  Future<Map<String, dynamic>> addMember(int tontineId, String phone) async {
+  Future<ActionResult> addMember(int tontineId, String phone) => _action(
+    '/tontines/$tontineId/add-member',
+    data: {'phone': phone},
+    success: 'Membre ajouté',
+    failure: 'Erreur réseau',
+  );
+
+  // --- 3. CYCLE ---
+
+  /// Démarre la tontine (le backend tire l'ordre de passage si besoin).
+  Future<ActionResult> startTontine(int tontineId) =>
+      _action('/tontines/$tontineId/start', success: 'Tontine démarrée', failure: 'Erreur au démarrage');
+
+  /// Remet le pot au bénéficiaire et passe au tour suivant.
+  Future<ActionResult> closeRound(int tontineId) =>
+      _action('/tontines/$tontineId/close-round', success: 'Tour clôturé', failure: 'Erreur lors de la clôture');
+
+  // --- 4. FINANCES ---
+
+  Future<ActionResult> recordPayment(int tontineId, int userId, int roundNumber) => _action(
+    '/tontines/$tontineId/record-payment',
+    data: {'user_id': userId, 'round_number': roundNumber},
+    success: 'Paiement validé',
+    failure: 'Erreur de paiement',
+  );
+
+  /// POST commun : succès si 200, message de l'API sinon.
+  Future<ActionResult> _action(
+    String path, {
+    Map<String, dynamic>? data,
+    required String success,
+    required String failure,
+  }) async {
     try {
-      final options = await _getAuthOptions();
-      final response = await _dio.post(
-        '/tontines/$tontineId/add-member',
-        data: {'phone': phone},
-        options: options,
+      final response = await _dio.post(path, data: data);
+      final ok = response.statusCode == 200;
+      final body = response.data;
+      return ActionResult(
+        success: ok,
+        message: apiMessage(body, ok ? success : failure),
+        data: body is Map ? body['data'] : null,
       );
-      return {
-        'success': response.statusCode == 200,
-        'message': response.data['message'] ?? "Action effectuée"
-      };
-    } on DioException catch (e) {
-      return {'success': false, 'message': e.response?.data['message'] ?? "Erreur réseau"};
+    } on DioException {
+      return ActionResult(success: false, message: failure);
     }
   }
-
-  Future<bool> shuffleMembers(int tontineId) async {
-    try {
-      final options = await _getAuthOptions();
-      final response = await _dio.post('/tontines/$tontineId/shuffle', options: options);
-      return response.statusCode == 200;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  // --- 3. GESTION DU CYCLE (START & CLOSE) ---
-
-  Future<Map<String, dynamic>> startTontine(int tontineId) async {
-    try {
-      final options = await _getAuthOptions();
-      final response = await _dio.post('/tontines/$tontineId/start', options: options);
-      return {
-        'success': response.statusCode == 200,
-        'message': response.data['message'] ?? "Tontine démarrée"
-      };
-    } on DioException catch (e) {
-      return {'success': false, 'message': e.response?.data['message'] ?? "Erreur au démarrage"};
-    }
-  }
-
-  Future<Map<String, dynamic>> closeRound(int tontineId) async {
-    try {
-      final options = await _getAuthOptions();
-      final response = await _dio.post('/tontines/$tontineId/close-round', options: options);
-
-      return {
-        'success': response.statusCode == 200,
-        'message': response.data['message'] ?? 'Tour clôturé',
-        'data': response.data['data']
-      };
-    } on DioException catch (e) {
-      return {
-        'success': false,
-        'message': e.response?.data['message'] ?? 'Erreur lors de la clôture'
-      };
-    }
-  }
-
-  // --- 4. FINANCES & DISCIPLINE ---
-
-  Future<Map<String, dynamic>> recordPayment(int tontineId, int userId, int roundNumber) async {
-    try {
-      final options = await _getAuthOptions();
-      final response = await _dio.post(
-        '/tontines/$tontineId/record-payment',
-        data: {'user_id': userId, 'round_number': roundNumber},
-        options: options,
-      );
-      return {
-        'success': response.statusCode == 200,
-        'message': response.data['message'] ?? "Paiement validé"
-      };
-    } on DioException catch (e) {
-      return {'success': false, 'message': e.response?.data['message'] ?? "Erreur de paiement"};
-    }
-  }
-
-  Future<Map<String, dynamic>> applyPenalty(int tontineId, int userId, int round, {double? amount}) async {
-    try {
-      final options = await _getAuthOptions();
-      final response = await _dio.post(
-        '/tontines/$tontineId/apply-penalty',
-        data: {
-          'user_id': userId,
-          'round_number': round,
-          'amount': amount,
-        },
-        options: options,
-      );
-      return {'success': response.statusCode == 200, 'message': 'Amende appliquée'};
-    } catch (e) {
-      return {'success': false, 'message': 'Erreur amende'};
-    }
-  }
-
-  Future<Map<String, dynamic>> payPenalty(int penaltyId) async {
-    try {
-      final options = await _getAuthOptions();
-      final response = await _dio.post('/penalties/$penaltyId/pay', options: options);
-      return {
-        'success': response.statusCode == 200,
-        'message': response.data['message'] ?? "Amende réglée"
-      };
-    } catch (e) {
-      return {'success': false, 'message': 'Erreur lors du paiement'};
-    }
-  }
-
-  // --- 5. DESTRUCTION ---
-
-  Future<bool> deleteTontine(int id) async {
-    try {
-      final options = await _getAuthOptions();
-      final response = await _dio.delete('/tontines/$id', options: options);
-      return response.statusCode == 200;
-    } catch (e) {
-      return false;
-    }
-  }
-
-
-
 }

@@ -22,7 +22,7 @@ class _SplashScreenState extends State<SplashScreen> {
 
     // On vérifie si l'écran est toujours affiché avant de naviguer
     if (mounted) {
-      // CORRECTION : On utilise context.go('/') pour aller vers WelcomeScreen
+      // Le routeur redirige vers /home si une session existe déjà
       context.go('/');
     }
   }
@@ -40,12 +40,7 @@ class _SplashScreenState extends State<SplashScreen> {
             SizedBox(height: 20),
             Text(
               "TONTI",
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 32,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 2,
-              ),
+              style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold, letterSpacing: 2),
             ),
             SizedBox(height: 20),
             // Petit indicateur de chargement

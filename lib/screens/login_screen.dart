@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../core/phone.dart';
 import '../services/auth_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -26,48 +26,24 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _handleLogin() async {
     // Validation : 8 chiffres requis pour le numéro au Togo
-    if (_phoneController.text.length != 8 || _passwordController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Veuillez saisir un numéro valide (8 chiffres) et un mot de passe")),
-      );
+    if (!TogoPhone.isValidLocal(_phoneController.text) || _passwordController.text.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text("Veuillez saisir un numéro valide (8 chiffres) et un mot de passe")));
       return;
     }
 
     setState(() => _isLoading = true);
 
-    // On ajoute le préfixe +228 automatiquement avant l'envoi au service
-    final String fullPhone = "+228${_phoneController.text.trim()}";
+    final result = await _authService.login(TogoPhone.toInternational(_phoneController.text), _passwordController.text);
 
-    try {
-      final response = await _authService.login(
-        fullPhone,
-        _passwordController.text,
-      );
+    if (!mounted) return;
+    setState(() => _isLoading = false);
 
-      if (response.statusCode == 200) {
-        final token = response.data['token'];
-        final userData = response.data['user'];
-        final int userId = userData['id'];
-
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('auth_token', token);
-        await prefs.setInt('user_id', userId);
-        await prefs.setString('user_name', userData['name'] ?? '');
-
-        debugPrint("✅ Connexion réussie ! Numéro : $fullPhone");
-
-        if (mounted) context.go('/home');
-      } else {
-        final message = response.data['message'] ?? "Identifiants incorrects";
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-      }
-    } catch (e) {
-      debugPrint("Erreur Login: $e");
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Erreur de connexion : vérifiez vos accès réseau")),
-      );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
+    if (result.success) {
+      context.go('/home');
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.message)));
     }
   }
 
@@ -84,10 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Positioned(
             top: -50,
             right: -30,
-            child: CircleAvatar(
-              radius: 80,
-              backgroundColor: primaryColor.withOpacity(0.04),
-            ),
+            child: CircleAvatar(radius: 80, backgroundColor: primaryColor.withValues(alpha: 0.04)),
           ),
           SafeArea(
             child: SingleChildScrollView(
@@ -106,7 +79,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(12),
-                            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)],
+                            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10)],
                           ),
                           child: const Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: accentColor),
                         ),
@@ -115,10 +88,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 40),
                   ShaderMask(
-                    shaderCallback: (bounds) => const LinearGradient(colors: [primaryColor, luxuryPurple]).createShader(bounds),
+                    shaderCallback: (bounds) =>
+                        const LinearGradient(colors: [primaryColor, luxuryPurple]).createShader(bounds),
                     child: const Text(
                       "Bon retour !",
-                      style: TextStyle(fontSize: 38, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: -1),
+                      style: TextStyle(
+                        fontSize: 38,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        letterSpacing: -1,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -147,14 +126,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _passwordController,
                   ),
 
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () {},
-                      child: Text("Oublié ?", style: TextStyle(color: primaryColor.withOpacity(0.8), fontWeight: FontWeight.w700)),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 40),
 
                   GestureDetector(
                     onTap: _isLoading ? null : _handleLogin,
@@ -165,13 +137,24 @@ class _LoginScreenState extends State<LoginScreen> {
                         gradient: const LinearGradient(colors: [primaryColor, luxuryPurple]),
                         borderRadius: BorderRadius.circular(18),
                         boxShadow: [
-                          BoxShadow(color: primaryColor.withOpacity(0.25), blurRadius: 15, offset: const Offset(0, 8)),
+                          BoxShadow(
+                            color: primaryColor.withValues(alpha: 0.25),
+                            blurRadius: 15,
+                            offset: const Offset(0, 8),
+                          ),
                         ],
                       ),
                       child: Center(
                         child: _isLoading
-                          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                          : const Text("Se connecter", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                            ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Text(
+                                "Se connecter",
+                                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                              ),
                       ),
                     ),
                   ),
@@ -184,7 +167,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: TextStyle(color: Color(0xFF64748B), fontSize: 15),
                           children: [
                             TextSpan(text: "Pas encore membre ? "),
-                            TextSpan(text: "S'inscrire", style: TextStyle(color: primaryColor, fontWeight: FontWeight.w800)),
+                            TextSpan(
+                              text: "S'inscrire",
+                              style: TextStyle(color: primaryColor, fontWeight: FontWeight.w800),
+                            ),
                           ],
                         ),
                       ),
@@ -214,7 +200,10 @@ class _LoginScreenState extends State<LoginScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 10),
-          child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF1E293B), fontSize: 14)),
+          child: Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF1E293B), fontSize: 14),
+          ),
         ),
         Container(
           decoration: BoxDecoration(

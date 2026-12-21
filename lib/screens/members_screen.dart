@@ -41,9 +41,7 @@ class _MembersScreenState extends State<MembersScreen> {
 
   void _filterMembers(String query) {
     setState(() {
-      _filteredMembers = _allMembers
-          .where((m) => m.name.toLowerCase().contains(query.toLowerCase()))
-          .toList();
+      _filteredMembers = _allMembers.where((m) => m.name.toLowerCase().contains(query.toLowerCase())).toList();
     });
   }
 
@@ -56,8 +54,10 @@ class _MembersScreenState extends State<MembersScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        title: const Text("Mes Contacts Tontine",
-            style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold)),
+        title: const Text(
+          "Mes Contacts Tontine",
+          style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold),
+        ),
       ),
       body: Column(
         children: [
@@ -72,10 +72,7 @@ class _MembersScreenState extends State<MembersScreen> {
                 prefixIcon: const Icon(Icons.search, color: primaryColor),
                 filled: true,
                 fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
               ),
             ),
           ),
@@ -84,17 +81,17 @@ class _MembersScreenState extends State<MembersScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator()) // Loader pendant l'appel API
                 : _filteredMembers.isEmpty
-                    ? _buildEmptyState()
-                    : RefreshIndicator(
-                        onRefresh: _loadData, // Tirer vers le bas pour actualiser
-                        child: ListView.builder(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: _filteredMembers.length,
-                          itemBuilder: (context, index) {
-                            return _buildMemberCard(_filteredMembers[index], primaryColor);
-                          },
-                        ),
-                      ),
+                ? _buildEmptyState()
+                : RefreshIndicator(
+                    onRefresh: _loadData, // Tirer vers le bas pour actualiser
+                    child: ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: _filteredMembers.length,
+                      itemBuilder: (context, index) {
+                        return _buildMemberCard(_filteredMembers[index], primaryColor);
+                      },
+                    ),
+                  ),
           ),
         ],
       ),
@@ -109,15 +106,17 @@ class _MembersScreenState extends State<MembersScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10)],
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 10)],
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.all(12),
         leading: CircleAvatar(
           radius: 25,
-          backgroundColor: color.withOpacity(0.1),
-          child: Text(member.name.isNotEmpty ? member.name[0].toUpperCase() : "?",
-            style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 18)),
+          backgroundColor: color.withValues(alpha: 0.1),
+          child: Text(
+            member.name.isNotEmpty ? member.name[0].toUpperCase() : "?",
+            style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 18),
+          ),
         ),
         title: Text(member.name, style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(member.phoneNumber ?? "Pas de numéro", style: TextStyle(color: Colors.grey[600])),
@@ -128,27 +127,24 @@ class _MembersScreenState extends State<MembersScreen> {
   }
 
   Widget _buildEmptyState() {
-      return SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: Container(
-          height: 400,
-          // CORRECTION : On utilise Alignment.center (la position)
-          // et non Center() (le widget)
-          alignment: Alignment.center,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.person_off_outlined, size: 80, color: Colors.grey[300]),
-              const SizedBox(height: 16),
-              const Text(
-                "Aucun membre trouvé",
-                style: TextStyle(color: Colors.grey),
-              ),
-            ],
-          ),
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      child: Container(
+        height: 400,
+        // CORRECTION : On utilise Alignment.center (la position)
+        // et non Center() (le widget)
+        alignment: Alignment.center,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.person_off_outlined, size: 80, color: Colors.grey[300]),
+            const SizedBox(height: 16),
+            const Text("Aucun membre trouvé", style: TextStyle(color: Colors.grey)),
+          ],
         ),
-      );
-    }
+      ),
+    );
+  }
 
   void _showMemberDetails(Member member) {
     showModalBottomSheet(
@@ -163,10 +159,7 @@ class _MembersScreenState extends State<MembersScreen> {
             const SizedBox(height: 8),
             Text(member.phoneNumber ?? "Numéro masqué"),
             const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("Fermer"),
-            )
+            ElevatedButton(onPressed: () => Navigator.pop(context), child: const Text("Fermer")),
           ],
         ),
       ),

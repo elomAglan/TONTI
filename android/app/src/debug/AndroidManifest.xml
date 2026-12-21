@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- HTTP en clair autorisé uniquement en debug (API Laravel locale).
+         En release, l'API doit être en HTTPS (--dart-define=API_URL=https://...). -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

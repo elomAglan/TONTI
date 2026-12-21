@@ -1,90 +1,74 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/foundation.dart';
+
+import '../core/api_client.dart';
+import '../core/session.dart';
+
+/// Résultat d'une action d'authentification, prêt à afficher.
+class AuthResult {
+  const AuthResult.success([this.message = '']) : success = true;
+  const AuthResult.failure(this.message) : success = false;
+
+  final bool success;
+  final String message;
+}
 
 class AuthService {
-  final _storage = const FlutterSecureStorage();
+  AuthService({Dio? client, SessionStore? store})
+    : _dio = client ?? createApiClient(store: store),
+      _store = store ?? session;
 
-  final Dio _dio = Dio(
-    BaseOptions(
-      baseUrl: "http://10.0.2.2:8000/api",
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-      },
-      connectTimeout: const Duration(seconds: 10),
-      validateStatus: (status) => status! < 500,
-    ),
-  );
+  final Dio _dio;
+  final SessionStore _store;
 
-  // --- INSCRIPTION ---
-  Future<Response> register({
-    required String name,
-    required String phone,
-    required String password,
-  }) async {
+  /// Inscription. Le compte est créé, l'utilisateur se connecte ensuite.
+  Future<AuthResult> register({required String name, required String phone, required String password}) async {
     try {
-      final response = await _dio.post('/register', data: {
-        'name': name,
-        'phone': phone,
-        'password': password,
-      });
+      final response = await _dio.post('/register', data: {'name': name, 'phone': phone, 'password': password});
 
-      // Si l'inscription connecte aussi l'utilisateur (dépend de ton API Laravel)
-      if (response.statusCode == 201 && response.data['token'] != null) {
-        await _storage.write(key: 'jwt_token', value: response.data['token']);
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return const AuthResult.success('Compte créé ! Connectez-vous.');
       }
-
-      return response;
-    } catch (e) {
-      rethrow;
+      return AuthResult.failure(apiMessage(response.data, "Erreur lors de l'inscription"));
+    } on DioException catch (e) {
+      debugPrint('Erreur inscription: ${e.type}');
+      return const AuthResult.failure('Impossible de contacter le serveur');
     }
   }
 
-  // --- CONNEXION ---
-  Future<Response> login(String phone, String password) async {
+  /// Connexion : enregistre le jeton et l'utilisateur dans le stockage chiffré.
+  Future<AuthResult> login(String phone, String password) async {
     try {
-      final response = await _dio.post('/login', data: {
-        'phone': phone,
-        'password': password,
-      });
+      final response = await _dio.post('/login', data: {'phone': phone, 'password': password});
 
-      if (response.statusCode == 200 && response.data['token'] != null) {
-        // Sauvegarde du token pour TontineService
-        await _storage.write(key: 'jwt_token', value: response.data['token']);
+      final data = response.data;
+      if (response.statusCode == 200 && data is Map && data['token'] is String) {
+        final user = data['user'];
+        final id = user is Map ? int.tryParse(user['id']?.toString() ?? '') : null;
+        if (id == null) {
+          return const AuthResult.failure('Réponse du serveur invalide');
+        }
+        await _store.save(
+          token: data['token'] as String,
+          user: SessionUser(id: id, name: user['name']?.toString() ?? ''),
+        );
+        return const AuthResult.success();
       }
-
-      return response;
-    } catch (e) {
-      rethrow;
+      return AuthResult.failure(apiMessage(data, 'Identifiants incorrects'));
+    } on DioException catch (e) {
+      debugPrint('Erreur connexion: ${e.type}');
+      return const AuthResult.failure('Erreur de connexion : vérifiez votre accès réseau');
     }
   }
 
-  // --- PROFIL ---
-  Future<Response> profile() async {
+  /// Déconnexion : la session locale est effacée même si l'API ne répond pas.
+  Future<void> logout() async {
     try {
-      final token = await _storage.read(key: 'jwt_token');
-      return await _dio.get(
-        '/profile',
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
-      );
-    } catch (e) {
-      rethrow;
-    }
-  }
-
-  // --- DÉCONNEXION ---
-  Future<Response> logout() async {
-    try {
-      final token = await _storage.read(key: 'jwt_token');
-      final response = await _dio.post(
-        '/logout',
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
-      );
-
-      await _storage.delete(key: 'jwt_token');
-      return response;
-    } catch (e) {
-      rethrow;
+      await _dio.post('/logout');
+    } on DioException catch (e) {
+      debugPrint('Déconnexion côté serveur impossible: ${e.type}');
+    } finally {
+      await _store.clear();
     }
   }
 }

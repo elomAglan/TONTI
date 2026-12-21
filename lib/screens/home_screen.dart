@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../models/tontine.dart';
+import '../services/auth_service.dart';
 import '../services/dashboard_service.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -14,11 +15,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isLoading = true;
 
   // Initialisation des variables de statistiques
-  Map<String, dynamic> _stats = {
-    'total_to_collect': 0,
-    'recovery_rate': 0,
-    'late_alerts': 0,
-  };
+  Map<String, dynamic> _stats = {'total_to_collect': 0, 'recovery_rate': 0, 'late_alerts': 0};
 
   List<Tontine> _recentTontines = [];
 
@@ -36,16 +33,20 @@ class _HomeScreenState extends State<HomeScreen> {
       final data = await DashboardService().getStats();
       if (!mounted) return;
 
+      // L'API peut renvoyer des nombres ou des chaînes ("12") : on normalise
+      num asNumber(Object? value) => num.tryParse(value?.toString() ?? '') ?? 0;
+
       setState(() {
         _stats = {
-          'total_to_collect': data['total_to_collect'] ?? 0,
-          'recovery_rate': data['recovery_rate'] ?? 0,
-          'late_alerts': data['late_alerts'] ?? 0,
+          'total_to_collect': asNumber(data['total_to_collect']),
+          'recovery_rate': asNumber(data['recovery_rate']),
+          'late_alerts': asNumber(data['late_alerts']).toInt(),
         };
 
         if (data['recent_groups'] != null) {
           _recentTontines = (data['recent_groups'] as List)
-              .map((json) => Tontine.fromJson(json))
+              .whereType<Map<String, dynamic>>()
+              .map(Tontine.fromJson)
               .toList();
         } else {
           _recentTontines = [];
@@ -58,6 +59,23 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  Future<void> _confirmLogout() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Se déconnecter ?"),
+        content: const Text("Vous devrez saisir à nouveau votre numéro et votre mot de passe."),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("ANNULER")),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text("SE DÉCONNECTER")),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    await AuthService().logout();
+    if (mounted) context.go('/login');
   }
 
   @override
@@ -78,6 +96,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           _buildNotificationIcon(darkColor, (_stats['late_alerts'] ?? 0) > 0),
+          IconButton(
+            tooltip: "Se déconnecter",
+            icon: const Icon(Icons.logout_rounded, color: darkColor),
+            onPressed: _confirmLogout,
+          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -95,9 +118,19 @@ class _HomeScreenState extends State<HomeScreen> {
                     // --- Cartes Statistiques ---
                     Row(
                       children: [
-                        _statCard("À recevoir", "${_stats['total_to_collect']} F", primaryColor, Icons.account_balance_wallet_rounded),
+                        _statCard(
+                          "À recevoir",
+                          "${_stats['total_to_collect']} F",
+                          primaryColor,
+                          Icons.account_balance_wallet_rounded,
+                        ),
                         const SizedBox(width: 12),
-                        _statCard("Recouvrement", "${_stats['recovery_rate']}%", secondaryColor, Icons.verified_user_rounded),
+                        _statCard(
+                          "Recouvrement",
+                          "${_stats['recovery_rate']}%",
+                          secondaryColor,
+                          Icons.verified_user_rounded,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 25),
@@ -107,17 +140,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     _buildQuickActions(context, primaryColor),
                     const SizedBox(height: 25),
 
-                    if ((_stats['late_alerts'] ?? 0) > 0)
-                      _buildAlertBanner(warningColor, _stats['late_alerts']),
+                    if ((_stats['late_alerts'] ?? 0) > 0) _buildAlertBanner(warningColor, _stats['late_alerts']),
 
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         _buildSectionTitle(darkColor, "Mes tontines"),
-                        TextButton(
-                          onPressed: () => context.push('/groups'),
-                          child: const Text("Voir tout"),
-                        ),
+                        TextButton(onPressed: () => context.go('/groups'), child: const Text("Voir tout")),
                       ],
                     ),
 
@@ -129,11 +158,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: _recentTontines.length,
                         separatorBuilder: (context, index) => const SizedBox(height: 16),
-                        itemBuilder: (context, index) => _buildGroupCard(
-                          context,
-                          tontine: _recentTontines[index],
-                          accentColor: primaryColor,
-                        ),
+                        itemBuilder: (context, index) =>
+                            _buildGroupCard(context, tontine: _recentTontines[index], accentColor: primaryColor),
                       ),
                   ],
                 ),
@@ -181,7 +207,7 @@ class _HomeScreenState extends State<HomeScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: const Color(0xFFEDF2F7)),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10)],
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10)],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -212,7 +238,7 @@ class _HomeScreenState extends State<HomeScreen> {
             borderRadius: BorderRadius.circular(10),
             child: LinearProgressIndicator(
               value: progress,
-              backgroundColor: accentColor.withOpacity(0.1),
+              backgroundColor: accentColor.withValues(alpha: 0.1),
               valueColor: AlwaysStoppedAnimation<Color>(accentColor),
               minHeight: 8,
             ),
@@ -253,10 +279,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _badge(String text, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
-      ),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)),
       child: Text(
         text.toUpperCase(),
         style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold),
@@ -269,7 +292,10 @@ class _HomeScreenState extends State<HomeScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
-        Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color)),
+        Text(
+          value,
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color),
+        ),
       ],
     );
   }
@@ -290,7 +316,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return Column(
       children: [
         IconButton.filledTonal(
-          onPressed: () => context.push(route),
+          // Sous-pages de l'accueil empilées ; autres onglets : changement d'onglet
+          onPressed: () => route.startsWith('/home/') ? context.push(route) : context.go(route),
           icon: Icon(icon, color: color),
         ),
         Text(label, style: const TextStyle(fontSize: 11)),
@@ -302,12 +329,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
           Icon(Icons.warning, color: color),
           const SizedBox(width: 10),
-          Text("$count retard(s) détecté(s) !", style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+          Text(
+            "$count retard(s) détecté(s) !",
+            style: TextStyle(color: color, fontWeight: FontWeight.bold),
+          ),
         ],
       ),
     );
@@ -335,7 +365,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildSectionTitle(Color color, String title) {
-    return Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color));
+    return Text(
+      title,
+      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color),
+    );
   }
 
   Widget _buildEmptyState() {

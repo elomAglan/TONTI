@@ -1,18 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../core/session.dart';
 import '../models/tontine.dart';
 import '../services/tontine_service.dart';
 
 class GroupDetailScreen extends StatefulWidget {
   final Tontine tontine;
-  final int? currentUserId;
 
-  const GroupDetailScreen({
-    super.key,
-    required this.tontine,
-    this.currentUserId,
-  });
+  const GroupDetailScreen({super.key, required this.tontine});
 
   @override
   State<GroupDetailScreen> createState() => _GroupDetailScreenState();
@@ -24,11 +19,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   Map<String, dynamic>? _paymentData;
   int? _actualUserId;
 
-  // Vérifie si l'utilisateur actuel est le créateur (admin)
-  bool get isAdmin {
-    if (_actualUserId == null) return false;
-    return widget.tontine.creatorId.toString() == _actualUserId.toString();
-  }
+  // Seul le créateur de la tontine (admin) peut la piloter
+  bool get isAdmin => _actualUserId != null && widget.tontine.creatorId == _actualUserId;
 
   @override
   void initState() {
@@ -42,15 +34,13 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final storedId = prefs.getInt('user_id');
-      final response = await _tontineService.getPaymentStatus(widget.tontine.id);
+      final user = await session.readUser();
+      final status = await _tontineService.getPaymentStatus(widget.tontine.id);
+      if (!mounted) return;
 
       setState(() {
-        _actualUserId = storedId;
-        _paymentData = (response != null && response is Map && response.containsKey('data'))
-            ? response['data']
-            : response;
+        _actualUserId = user?.id;
+        _paymentData = status;
         _isLoading = false;
       });
     } catch (e) {
@@ -59,40 +49,27 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   }
 
   /// --- LOGIQUE : DÉMARRAGE (DÉSORMAIS FUSIONNÉ DANS START) ---
-   Future<void> _handleStartSequence() async {
-     setState(() => _isLoading = true);
-     try {
-       // Un seul appel suffit : le backend va mélanger (si nécessaire) et démarrer
-       final dynamic response = await _tontineService.startTontine(widget.tontine.id);
+  Future<void> _handleStartSequence() async {
+    setState(() => _isLoading = true);
+    try {
+      // Un seul appel suffit : le backend tire l'ordre de passage et démarre
+      final res = await _tontineService.startTontine(widget.tontine.id);
 
-       // On vérifie le succès de l'opération
-       bool isSuccess = false;
-       String message = "Erreur lors du démarrage";
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(res.message), backgroundColor: res.success ? Colors.green : Colors.red));
+      }
 
-       if (response is Map) {
-         // On accepte 'success' ou on vérifie le message pour confirmer l'activation
-         isSuccess = response['success'] == true;
-         message = response['message'] ?? (isSuccess ? "Tontine démarrée !" : message);
-       }
+      // On recharge les données pour mettre à jour l'UI (le statut passera à 'active')
+      await _loadUserAndStatus();
+    } catch (e) {
+      _showErrorSnackBar("Erreur réseau ou serveur : $e");
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
 
-       if (mounted) {
-         ScaffoldMessenger.of(context).showSnackBar(
-           SnackBar(
-             content: Text(message),
-             backgroundColor: isSuccess ? Colors.green : Colors.red,
-           ),
-         );
-       }
-
-       // On recharge les données pour mettre à jour l'UI (le statut passera à 'active')
-       await _loadUserAndStatus();
-
-     } catch (e) {
-       _showErrorSnackBar("Erreur réseau ou serveur : $e");
-     } finally {
-       if (mounted) setState(() => _isLoading = false);
-     }
-   }
   // --- LOGIQUE : REMISE DU POT (CLÔTURE DU TOUR) ---
   Future<void> _handleCloseRound() async {
     setState(() => _isLoading = true);
@@ -100,12 +77,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       final res = await _tontineService.closeRound(widget.tontine.id);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(res['message'] ?? "Pot remis !"),
-            backgroundColor: res['success'] ? Colors.green : Colors.red,
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(res.message), backgroundColor: res.success ? Colors.green : Colors.red));
       }
       await _loadUserAndStatus(); // Recharge pour passer au tour suivant
     } catch (e) {
@@ -115,13 +89,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     }
   }
 
-  void _showErrorSnackBar(String msg) {
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg), backgroundColor: Colors.red),
-      );
-    }
+  void _showSnackBar(String msg, Color color) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: color));
   }
+
+  void _showErrorSnackBar(String msg) => _showSnackBar(msg, Colors.red);
 
   bool _isPotFull() {
     final List<dynamic> members = _paymentData?['members'] ?? [];
@@ -134,8 +107,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     const primaryColor = Color(0xFF6366F1);
     const darkColor = Color(0xFF0F172A);
 
-    final String currentStatus = (_paymentData?['status'] ?? widget.tontine.status)
-        .toString().toLowerCase().trim();
+    final String currentStatus = (_paymentData?['status'] ?? widget.tontine.status).toString().toLowerCase().trim();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -149,78 +121,85 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.tontine.name,
-                style: const TextStyle(color: darkColor, fontSize: 16, fontWeight: FontWeight.bold)),
+            Text(
+              widget.tontine.name,
+              style: const TextStyle(color: darkColor, fontSize: 16, fontWeight: FontWeight.bold),
+            ),
             if (isAdmin)
-              const Text("Mode Organisateur",
-                  style: TextStyle(color: primaryColor, fontSize: 11, fontWeight: FontWeight.bold)),
+              const Text(
+                "Mode Organisateur",
+                style: TextStyle(color: primaryColor, fontSize: 11, fontWeight: FontWeight.bold),
+              ),
           ],
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh, color: primaryColor),
             onPressed: _loadUserAndStatus,
-          )
+          ),
         ],
       ),
       body: _isLoading
-        ? const Center(child: CircularProgressIndicator())
-        : RefreshIndicator(
-            onRefresh: _loadUserAndStatus,
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildPotSummary(primaryColor),
-                  const SizedBox(height: 25),
-
-                  // Actions Admin : Démarrage
-                  if (isAdmin && currentStatus == 'pending') ...[
-                    _buildAdminActionCard(
-                      title: "Lancer la tontine",
-                      desc: "Tirez l'ordre au sort et activez le groupe.",
-                      icon: Icons.rocket_launch_rounded,
-                      color: primaryColor,
-                      buttonText: "TRIER ET DÉMARRER",
-                      onTap: _handleStartSequence,
-                    ),
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: _loadUserAndStatus,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildPotSummary(primaryColor),
                     const SizedBox(height: 25),
-                  ],
 
-                  // Actions Admin : Remise du pot
-                  if (isAdmin && currentStatus == 'active' && _isPotFull()) ...[
-                    _buildAdminActionCard(
-                      title: "Pot plein !",
-                      desc: "Tout le monde a payé. Remettez les fonds.",
-                      icon: Icons.monetization_on_rounded,
-                      color: Colors.green,
-                      buttonText: "REMETTRE LE POT",
-                      onTap: () => _showPayoutDialog(context),
+                    // Actions Admin : Démarrage
+                    if (isAdmin && currentStatus == 'pending') ...[
+                      _buildAdminActionCard(
+                        title: "Lancer la tontine",
+                        desc: "Tirez l'ordre au sort et activez le groupe.",
+                        icon: Icons.rocket_launch_rounded,
+                        color: primaryColor,
+                        buttonText: "TRIER ET DÉMARRER",
+                        onTap: _handleStartSequence,
+                      ),
+                      const SizedBox(height: 25),
+                    ],
+
+                    // Actions Admin : Remise du pot
+                    if (isAdmin && currentStatus == 'active' && _isPotFull()) ...[
+                      _buildAdminActionCard(
+                        title: "Pot plein !",
+                        desc: "Tout le monde a payé. Remettez les fonds.",
+                        icon: Icons.monetization_on_rounded,
+                        color: Colors.green,
+                        buttonText: "REMETTRE LE POT",
+                        onTap: () => _showPayoutDialog(context),
+                      ),
+                      const SizedBox(height: 25),
+                    ],
+
+                    Text(
+                      currentStatus == 'active' ? "Cotisations (Tour actuel)" : "Membres du groupe",
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                     ),
-                    const SizedBox(height: 25),
+                    const SizedBox(height: 15),
+                    ..._buildMemberList(primaryColor, currentStatus),
+                    const SizedBox(height: 100),
                   ],
-
-                  Text(
-                    currentStatus == 'active' ? "Cotisations (Tour actuel)" : "Membres du groupe",
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)
-                  ),
-                  const SizedBox(height: 15),
-                  ..._buildMemberList(primaryColor, currentStatus),
-                  const SizedBox(height: 100),
-                ],
+                ),
               ),
             ),
-          ),
       floatingActionButton: (isAdmin && currentStatus == 'active')
-        ? FloatingActionButton.extended(
-            onPressed: () => _showPaymentSheet(context, primaryColor),
-            label: const Text("Valider un paiement", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            icon: const Icon(Icons.add_card_rounded, color: Colors.white),
-            backgroundColor: darkColor,
-          )
-        : null,
+          ? FloatingActionButton.extended(
+              onPressed: () => _showPaymentSheet(primaryColor),
+              label: const Text(
+                "Valider un paiement",
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+              icon: const Icon(Icons.add_card_rounded, color: Colors.white),
+              backgroundColor: darkColor,
+            )
+          : null,
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
     );
   }
@@ -244,75 +223,81 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 15)]),
-      child: Column(children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          // Affiche "20000 / 50000 F" au lieu de juste "50000 F"
-          _statMini(
-            "Collecté",
-            "${collectedAmount.toInt()} / ${totalExpected.toInt()} F",
-            color
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 15)],
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              // Affiche "20000 / 50000 F" au lieu de juste "50000 F"
+              _statMini("Collecté", "${collectedAmount.toInt()} / ${totalExpected.toInt()} F", color),
+              _statMini("Tour N°", "${_paymentData?['current_round'] ?? '1'}", Colors.orange),
+            ],
           ),
-          _statMini(
-            "Tour N°",
-            "${_paymentData?['current_round'] ?? '1'}",
-            Colors.orange
-          ),
-        ]),
-        const SizedBox(height: 15),
+          const SizedBox(height: 15),
 
-        // OPTIONNEL : Ajoute une petite barre de progression visuelle pour le pot
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: LinearProgressIndicator(
-            value: totalExpected > 0 ? (collectedAmount / totalExpected) : 0,
-            backgroundColor: color.withOpacity(0.1),
-            valueColor: AlwaysStoppedAnimation<Color>(color),
-            minHeight: 8,
+          // OPTIONNEL : Ajoute une petite barre de progression visuelle pour le pot
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: LinearProgressIndicator(
+              value: totalExpected > 0 ? (collectedAmount / totalExpected) : 0,
+              backgroundColor: color.withValues(alpha: 0.1),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+              minHeight: 8,
+            ),
           ),
-        ),
 
-        const Divider(height: 30),
-        Row(children: [
-          const Icon(Icons.stars, color: Colors.amber, size: 20),
-          const SizedBox(width: 10),
-          const Text("Bénéficiaire : ", style: TextStyle(color: Colors.grey)),
-          Expanded(
-            child: Text(
-              beneficiary,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-              overflow: TextOverflow.ellipsis
-            )
-          )
-        ]),
-      ]),
+          const Divider(height: 30),
+          Row(
+            children: [
+              const Icon(Icons.stars, color: Colors.amber, size: 20),
+              const SizedBox(width: 10),
+              const Text("Bénéficiaire : ", style: TextStyle(color: Colors.grey)),
+              Expanded(
+                child: Text(
+                  beneficiary,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
   Widget _statMini(String label, String value, Color color) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-      Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color))
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+        Text(
+          value,
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color),
+        ),
+      ],
+    );
   }
 
   List<Widget> _buildMemberList(Color color, String status) {
     final List<dynamic> members = _paymentData?['members'] ?? [];
 
     return members.asMap().entries.map((entry) {
-      int index = entry.key;
-      var member = entry.value;
+      final int index = entry.key;
+      final member = entry.value;
 
-      bool hasPaid = member['has_paid'] ?? false;
-      bool isMe = member['id'].toString() == _actualUserId.toString();
+      final bool hasPaid = member['has_paid'] ?? false;
+      final bool isMe = member['id'].toString() == _actualUserId.toString();
 
       // Vérification si le membre est le créateur
-      bool memberIsAdmin = member['id'].toString() == widget.tontine.creatorId.toString();
+      final bool memberIsAdmin = member['id'].toString() == widget.tontine.creatorId.toString();
 
       // Ordre de passage (on utilise le champ pivot ou l'index + 1 par défaut)
-      int turnOrder = member['pivot']?['turn_order'] ?? (index + 1);
+      final int turnOrder = member['pivot']?['turn_order'] ?? (index + 1);
 
       return Container(
         margin: const EdgeInsets.only(bottom: 10),
@@ -320,7 +305,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(15),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 5)]
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 5)],
         ),
         child: Row(
           children: [
@@ -329,10 +314,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
               width: 24,
               height: 24,
               margin: const EdgeInsets.only(right: 10),
-              decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.1), shape: BoxShape.circle),
               child: Center(
                 child: Text(
                   "$turnOrder",
@@ -343,8 +325,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
             // 2. Avatar
             CircleAvatar(
-              backgroundColor: color.withOpacity(0.1),
-              child: Text(member['name']?[0] ?? "?", style: TextStyle(color: color))
+              backgroundColor: color.withValues(alpha: 0.1),
+              child: Text(member['name']?[0] ?? "?", style: TextStyle(color: color)),
             ),
 
             const SizedBox(width: 12),
@@ -356,14 +338,14 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 children: [
                   Text(
                     "${member['name'] ?? 'Inconnu'}${isMe ? " (Moi)" : ""}",
-                    style: const TextStyle(fontWeight: FontWeight.w600)
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   if (memberIsAdmin)
                     Container(
                       margin: const EdgeInsets.only(top: 2),
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: Colors.amber.withOpacity(0.2),
+                        color: Colors.amber.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: const Text(
@@ -381,32 +363,55 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 hasPaid ? Icons.check_circle : Icons.pending,
                 color: hasPaid ? Colors.green : Colors.orange,
                 size: 22,
-              )
+              ),
           ],
         ),
       );
     }).toList();
   }
 
-  Widget _buildAdminActionCard({required String title, required String desc, required IconData icon, required Color color, required String buttonText, required VoidCallback onTap}) {
+  Widget _buildAdminActionCard({
+    required String title,
+    required String desc,
+    required IconData icon,
+    required Color color,
+    required String buttonText,
+    required VoidCallback onTap,
+  }) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(20), border: Border.all(color: color.withOpacity(0.3))),
-      child: Column(children: [
-        Icon(icon, color: color, size: 40),
-        const SizedBox(height: 10),
-        Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        Text(desc, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
-        const SizedBox(height: 15),
-        SizedBox(width: double.infinity, child: ElevatedButton(onPressed: onTap, style: ElevatedButton.styleFrom(backgroundColor: color, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))), child: Text(buttonText, style: const TextStyle(color: Colors.white)))),
-      ]),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 40),
+          const SizedBox(height: 10),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          Text(desc, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
+          const SizedBox(height: 15),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: onTap,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: color,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: Text(buttonText, style: const TextStyle(color: Colors.white)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   // --- MODALS & DIALOGS ---
 
-  void _showPaymentSheet(BuildContext context, Color color) {
+  void _showPaymentSheet(Color color) {
     final List<dynamic> allMembers = _paymentData?['members'] ?? [];
     final unpaidMembers = allMembers.where((m) => m['has_paid'] == false).toList();
 
@@ -414,8 +419,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(25))),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
         child: Container(
           padding: const EdgeInsets.all(25),
           child: Column(
@@ -439,7 +444,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         onTap: () async {
                           // 1. Ouvrir la boîte de dialogue de confirmation
                           final bool? confirm = await showDialog<bool>(
-                            context: context,
+                            context: sheetContext,
                             builder: (ctx) => AlertDialog(
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                               title: const Text("Confirmation"),
@@ -461,35 +466,28 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                             ),
                           );
 
-                          // 2. Si l'admin a cliqué sur CONFIRMER
-                          if (confirm == true && mounted) {
+                          // 2. Si l'admin a cliqué sur CONFIRMER (et que le menu est toujours ouvert)
+                          if (confirm == true && mounted && sheetContext.mounted) {
                             // On ferme d'abord le menu du bas (BottomSheet)
-                            Navigator.pop(context);
+                            Navigator.pop(sheetContext);
 
                             // On lance le chargement
                             setState(() => _isLoading = true);
 
                             final res = await _tontineService.recordPayment(
                               widget.tontine.id,
-                              member['id'],
-                              _paymentData?['current_round'] ?? 1
+                              int.parse(member['id'].toString()),
+                              int.tryParse(_paymentData?['current_round']?.toString() ?? '') ?? 1,
                             );
 
-                            if (res['success']) {
+                            if (res.success) {
                               // Succès : on recharge les données pour mettre à jour les icônes
                               await _loadUserAndStatus();
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text("Paiement de ${member['name']} validé !"),
-                                    backgroundColor: Colors.green,
-                                  ),
-                                );
-                              }
+                              _showSnackBar("Paiement de ${member['name']} validé !", Colors.green);
                             } else {
                               // Échec : on arrête le chargement et on affiche l'erreur
                               setState(() => _isLoading = false);
-                              _showErrorSnackBar(res['message'] ?? "Erreur lors de la validation");
+                              _showErrorSnackBar(res.message);
                             }
                           }
                         },

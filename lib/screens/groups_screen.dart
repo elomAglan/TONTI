@@ -50,8 +50,10 @@ class _GroupsScreenState extends State<GroupsScreen> {
         appBar: AppBar(
           backgroundColor: Colors.white,
           elevation: 0,
-          title: const Text("Mes Tontines",
-              style: TextStyle(color: darkColor, fontWeight: FontWeight.bold)),
+          title: const Text(
+            "Mes Tontines",
+            style: TextStyle(color: darkColor, fontWeight: FontWeight.bold),
+          ),
           bottom: TabBar(
             labelColor: primaryColor,
             unselectedLabelColor: const Color(0xFF64748B),
@@ -59,7 +61,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             indicatorWeight: 3,
             tabs: [
               Tab(text: "En cours (${activeTontines.length})"),
-              Tab(text: "Terminées (${finishedTontines.length})")
+              Tab(text: "Terminées (${finishedTontines.length})"),
             ],
           ),
         ),
@@ -83,8 +85,10 @@ class _GroupsScreenState extends State<GroupsScreen> {
           children: [
             Icon(Icons.folder_open_rounded, size: 80, color: Colors.grey[300]),
             const SizedBox(height: 16),
-            Text("Aucune tontine ${isFinished ? 'terminée' : 'en cours'}",
-                style: TextStyle(color: Colors.grey[600], fontSize: 16)),
+            Text(
+              "Aucune tontine ${isFinished ? 'terminée' : 'en cours'}",
+              style: TextStyle(color: Colors.grey[600], fontSize: 16),
+            ),
           ],
         ),
       );
@@ -102,10 +106,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             builder: (context, value, child) {
               return Opacity(
                 opacity: value,
-                child: Transform.translate(
-                  offset: Offset(0, 20 * (1 - value)),
-                  child: child,
-                ),
+                child: Transform.translate(offset: Offset(0, 20 * (1 - value)), child: child),
               );
             },
             child: _buildDetailedGroupCard(context, tontine: tontines[index], color: color),
@@ -120,8 +121,8 @@ class _GroupsScreenState extends State<GroupsScreen> {
     final bool isPending = tontine.status == 'pending' || tontine.status == 'not_defined';
 
     // Correction de la logique de calcul (Dénominateur : membersCount, Numérateur : currentTurn)
-    int totalMembers = (tontine.membersCount > 0) ? tontine.membersCount : 1;
-    int currentTurn = tontine.currentTurn ?? 1;
+    final int totalMembers = (tontine.membersCount > 0) ? tontine.membersCount : 1;
+    final int currentTurn = tontine.currentTurn ?? 1;
 
     double targetProgress = 0.0;
     if (isFinished) {
@@ -136,13 +137,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: color.withOpacity(0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          )
-        ],
+        boxShadow: [BoxShadow(color: color.withValues(alpha: 0.05), blurRadius: 20, offset: const Offset(0, 10))],
       ),
       child: Column(
         children: [
@@ -155,15 +150,19 @@ class _GroupsScreenState extends State<GroupsScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Expanded(
-                      child: Text(tontine.name,
-                          style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: isFinished ? Colors.grey[700] : Colors.black)),
+                      child: Text(
+                        tontine.name,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: isFinished ? Colors.grey[700] : Colors.black,
+                        ),
+                      ),
                     ),
                     _miniBadge(
-                        tontine.status.toUpperCase(),
-                        isFinished ? Colors.green : (isPending ? Colors.orange : color)),
+                      tontine.status.toUpperCase(),
+                      isFinished ? Colors.green : (isPending ? Colors.orange : color),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 20),
@@ -179,21 +178,21 @@ class _GroupsScreenState extends State<GroupsScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(isPending ? "En attente de démarrage" : "Progression du cycle",
-                                style: TextStyle(fontSize: 11, color: Colors.grey[600])),
-                            Text("${(value * 100).toInt()}%",
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: color)),
+                            Text(
+                              isPending ? "En attente de démarrage" : "Progression du cycle",
+                              style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                            ),
+                            Text(
+                              "${(value * 100).toInt()}%",
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 8),
                         LinearProgressIndicator(
                           value: value,
-                          backgroundColor: color.withOpacity(0.1),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                              isFinished ? Colors.green : color),
+                          backgroundColor: color.withValues(alpha: 0.1),
+                          valueColor: AlwaysStoppedAnimation<Color>(isFinished ? Colors.green : color),
                           minHeight: 10,
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -219,16 +218,17 @@ class _GroupsScreenState extends State<GroupsScreen> {
           Material(
             color: Colors.transparent,
             child: InkWell(
-              onTap: () => context.push('/home/group_detail', extra: tontine),
-              borderRadius: const BorderRadius.only(
-                  bottomLeft: Radius.circular(24), bottomRight: Radius.circular(24)),
+              onTap: () => context.push('/groups/detail', extra: tontine),
+              borderRadius: const BorderRadius.only(bottomLeft: Radius.circular(24), bottomRight: Radius.circular(24)),
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(vertical: 18),
                 decoration: BoxDecoration(
-                  color: isFinished ? Colors.green.withOpacity(0.05) : color.withOpacity(0.05),
+                  color: isFinished ? Colors.green.withValues(alpha: 0.05) : color.withValues(alpha: 0.05),
                   borderRadius: const BorderRadius.only(
-                      bottomLeft: Radius.circular(24), bottomRight: Radius.circular(24)),
+                    bottomLeft: Radius.circular(24),
+                    bottomRight: Radius.circular(24),
+                  ),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -236,13 +236,13 @@ class _GroupsScreenState extends State<GroupsScreen> {
                     Text(
                       isFinished ? "VOIR LE RÉSUMÉ" : "DÉTAILS DE LA TONTINE",
                       style: TextStyle(
-                          color: isFinished ? Colors.green[700] : color,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.8),
+                        color: isFinished ? Colors.green[700] : color,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.8,
+                      ),
                     ),
                     const SizedBox(width: 8),
-                    Icon(Icons.arrow_forward_rounded,
-                        size: 18, color: isFinished ? Colors.green[700] : color),
+                    Icon(Icons.arrow_forward_rounded, size: 18, color: isFinished ? Colors.green[700] : color),
                   ],
                 ),
               ),
@@ -257,16 +257,20 @@ class _GroupsScreenState extends State<GroupsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label,
-            style: const TextStyle(
-                color: Color(0xFF94A3B8),
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 0.5)),
+        Text(
+          label,
+          style: const TextStyle(
+            color: Color(0xFF94A3B8),
+            fontSize: 10,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
+          ),
+        ),
         const SizedBox(height: 6),
-        Text(value,
-            style: const TextStyle(
-                fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF1E293B))),
+        Text(
+          value,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF1E293B)),
+        ),
       ],
     );
   }
@@ -274,10 +278,11 @@ class _GroupsScreenState extends State<GroupsScreen> {
   Widget _miniBadge(String text, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-          color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
-      child: Text(text,
-          style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold)),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+      child: Text(
+        text,
+        style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold),
+      ),
     );
   }
 }

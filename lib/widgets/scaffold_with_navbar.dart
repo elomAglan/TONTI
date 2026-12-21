@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 class ScaffoldWithNavBar extends StatelessWidget {
-  const ScaffoldWithNavBar({
-    required this.navigationShell,
-    Key? key,
-  }) : super(key: key ?? const ValueKey<String>('ScaffoldWithNavBar'));
+  const ScaffoldWithNavBar({required this.navigationShell, Key? key})
+    : super(key: key ?? const ValueKey<String>('ScaffoldWithNavBar'));
 
   final StatefulNavigationShell navigationShell;
 
@@ -20,12 +18,9 @@ class ScaffoldWithNavBar extends StatelessWidget {
     // Si l'utilisateur clique sur 0 ou 1, l'index reste 0 ou 1.
     // Si l'utilisateur clique sur 3 (Membres), on va à la branche 2.
     // Si l'utilisateur clique sur 4 (Historique), on va à la branche 3.
-    int targetIndex = index > 2 ? index - 1 : index;
+    final int targetIndex = index > 2 ? index - 1 : index;
 
-    navigationShell.goBranch(
-      targetIndex,
-      initialLocation: targetIndex == navigationShell.currentIndex,
-    );
+    navigationShell.goBranch(targetIndex, initialLocation: targetIndex == navigationShell.currentIndex);
   }
 
   @override
@@ -34,7 +29,7 @@ class ScaffoldWithNavBar extends StatelessWidget {
 
     // Synchronisation de l'indicateur visuel
     int getVisualIndex() {
-      int currentIndex = navigationShell.currentIndex;
+      final int currentIndex = navigationShell.currentIndex;
       return currentIndex >= 2 ? currentIndex + 1 : currentIndex;
     }
 
@@ -45,7 +40,7 @@ class ScaffoldWithNavBar extends StatelessWidget {
         onDestinationSelected: (index) => _onTap(context, index),
         backgroundColor: Colors.white,
         elevation: 8,
-        indicatorColor: primaryColor.withOpacity(0.1),
+        indicatorColor: primaryColor.withValues(alpha: 0.1),
         destinations: const [
           NavigationDestination(
             label: 'Accueil',

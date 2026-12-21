@@ -3,11 +3,7 @@ class Member {
   final String name;
   final String? phoneNumber;
 
-  Member({
-    required this.id,
-    required this.name,
-    this.phoneNumber,
-  });
+  Member({required this.id, required this.name, this.phoneNumber});
 
   factory Member.fromJson(Map<String, dynamic> json) {
     return Member(

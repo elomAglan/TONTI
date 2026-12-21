@@ -1,8 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Accès à l'API TONTI -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="tontine_app"
+        android:label="TONTI"
         android:name="${applicationName}"
-        android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"

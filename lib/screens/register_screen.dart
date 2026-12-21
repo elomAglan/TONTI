@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../core/phone.dart';
 import '../services/auth_service.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -29,43 +30,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
   // 2. FONCTION DE SOUMISSION CORRIGÉE
   Future<void> _handleRegister() async {
     // Validation spécifique au Togo (8 chiffres)
-    if (_nameController.text.isEmpty || _phoneController.text.length != 8 || _passwordController.text.isEmpty) {
+    if (_nameController.text.trim().isEmpty ||
+        !TogoPhone.isValidLocal(_phoneController.text) ||
+        _passwordController.text.length < 8) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Veuillez saisir un nom, un numéro valide (8 chiffres) et un mot de passe")),
+        const SnackBar(
+          content: Text("Saisissez un nom, un numéro valide (8 chiffres) et un mot de passe d'au moins 8 caractères"),
+        ),
       );
       return;
     }
 
     setState(() => _isLoading = true);
 
-    // Concaténation automatique du préfixe Togo
-    final String fullPhone = "+228${_phoneController.text.trim()}";
+    final result = await _authService.register(
+      name: _nameController.text.trim(),
+      phone: TogoPhone.toInternational(_phoneController.text),
+      password: _passwordController.text,
+    );
 
-    try {
-      final response = await _authService.register(
-        name: _nameController.text.trim(),
-        phone: fullPhone, // Envoi du numéro complet
-        password: _passwordController.text,
-      );
+    if (!mounted) return;
+    setState(() => _isLoading = false);
 
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Compte créé ! Connectez-vous."), backgroundColor: Colors.green),
-          );
-          context.go('/login');
-        }
-      } else {
-        String errorMsg = response.data['message'] ?? "Erreur lors de l'inscription";
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMsg)));
-      }
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Impossible de contacter le serveur")),
-      );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(result.message), backgroundColor: result.success ? Colors.green : null));
+    if (result.success) context.go('/login');
   }
 
   @override
@@ -77,8 +67,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
       backgroundColor: const Color(0xFFF8FAFC),
       body: Stack(
         children: [
-          Positioned(top: 100, right: -30, child: _buildTextBubble("CFA", 80, primaryColor.withOpacity(0.04))),
-          Positioned(bottom: 50, left: -20, child: Icon(Icons.euro, size: 100, color: luxuryPurple.withOpacity(0.04))),
+          Positioned(top: 100, right: -30, child: _buildTextBubble("CFA", 80, primaryColor.withValues(alpha: 0.04))),
+          Positioned(
+            bottom: 50,
+            left: -20,
+            child: Icon(Icons.euro, size: 100, color: luxuryPurple.withValues(alpha: 0.04)),
+          ),
 
           SafeArea(
             child: SingleChildScrollView(
@@ -89,13 +83,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   const SizedBox(height: 15),
                   IconButton(
                     onPressed: () => context.pop(),
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20)
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
                   ),
 
                   const SizedBox(height: 35),
                   ShaderMask(
-                    shaderCallback: (bounds) => const LinearGradient(colors: [primaryColor, luxuryPurple]).createShader(bounds),
-                    child: const Text("Rejoindre\nTONTI", style: TextStyle(fontSize: 40, fontWeight: FontWeight.w900, color: Colors.white, height: 1.1)),
+                    shaderCallback: (bounds) =>
+                        const LinearGradient(colors: [primaryColor, luxuryPurple]).createShader(bounds),
+                    child: const Text(
+                      "Rejoindre\nTONTI",
+                      style: TextStyle(fontSize: 40, fontWeight: FontWeight.w900, color: Colors.white, height: 1.1),
+                    ),
                   ),
 
                   const SizedBox(height: 40),
@@ -116,7 +114,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     keyboardType: TextInputType.phone,
                     controller: _phoneController,
                     prefix: "+228 ", // Ajouté
-                    maxLength: 8,    // Ajouté
+                    maxLength: 8, // Ajouté
                   ),
 
                   const SizedBox(height: 20),
@@ -139,13 +137,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         gradient: const LinearGradient(colors: [primaryColor, luxuryPurple]),
                         borderRadius: BorderRadius.circular(18),
                         boxShadow: [
-                          BoxShadow(color: primaryColor.withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 6))
-                        ]
+                          BoxShadow(
+                            color: primaryColor.withValues(alpha: 0.3),
+                            blurRadius: 12,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
                       ),
                       child: Center(
                         child: _isLoading
-                          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                          : const Text("S'inscrire maintenant", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                            ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Text(
+                                "S'inscrire maintenant",
+                                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                              ),
                       ),
                     ),
                   ),
@@ -159,7 +168,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           style: TextStyle(color: Color(0xFF64748B), fontSize: 15),
                           children: [
                             TextSpan(text: "Déjà membre ? "),
-                            TextSpan(text: "Se connecter", style: TextStyle(color: primaryColor, fontWeight: FontWeight.w800)),
+                            TextSpan(
+                              text: "Se connecter",
+                              style: TextStyle(color: primaryColor, fontWeight: FontWeight.w800),
+                            ),
                           ],
                         ),
                       ),
@@ -190,13 +202,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF1E293B), fontSize: 14)),
+          child: Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF1E293B), fontSize: 14),
+          ),
         ),
         Container(
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE2E8F0))
+            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: TextField(
             controller: controller,
@@ -221,6 +236,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Widget _buildTextBubble(String text, double size, Color color) {
-    return Text(text, style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, color: color));
+    return Text(
+      text,
+      style: TextStyle(fontSize: size, fontWeight: FontWeight.w900, color: color),
+    );
   }
 }

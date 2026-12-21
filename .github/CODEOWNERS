@@ -1,0 +1,9 @@
+# Propriétaires du code : demandés automatiquement en revue sur chaque Pull Request.
+*                    @elomAglan
+
+# Zones sensibles (session, réseau, configuration Android/iOS)
+/lib/core/           @elomAglan
+/lib/services/       @elomAglan
+/android/            @elomAglan
+/ios/                @elomAglan
+/.github/            @elomAglan

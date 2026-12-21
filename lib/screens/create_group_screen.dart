@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../core/phone.dart';
+import '../core/validators.dart';
 import '../services/tontine_service.dart';
 
 class CreateGroupScreen extends StatefulWidget {
-  final dynamic existingGroup;
-
-  const CreateGroupScreen({super.key, this.existingGroup});
+  const CreateGroupScreen({super.key});
 
   @override
   State<CreateGroupScreen> createState() => _CreateGroupScreenState();
@@ -22,19 +22,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   final _formKey = GlobalKey<FormState>();
   final TontineService _tontineService = TontineService();
 
-  late TextEditingController _nameController;
-  late TextEditingController _amountController;
-  late TextEditingController _daysController;
-  late TextEditingController _lateFeeController;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(text: widget.existingGroup?.name ?? "");
-    _amountController = TextEditingController(text: widget.existingGroup?.amount?.toString() ?? "");
-    _daysController = TextEditingController(text: widget.existingGroup?.frequencyDays?.toString() ?? "30");
-    _lateFeeController = TextEditingController(text: widget.existingGroup?.lateFee?.toString() ?? "0");
-  }
+  final _nameController = TextEditingController();
+  final _amountController = TextEditingController();
+  final _daysController = TextEditingController(text: "30");
+  final _lateFeeController = TextEditingController(text: "0");
 
   @override
   void dispose() {
@@ -51,59 +42,65 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   Future<void> _submitTontineBase() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
-    try {
-      final responseData = await _tontineService.createTontine(
-        name: _nameController.text,
-        amount: double.parse(_amountController.text),
-        days: int.parse(_daysController.text),
-        lateFee: double.parse(_lateFeeController.text),
-      );
-      if (responseData != null) {
-        setState(() {
-          _createdTontineId = responseData['id'];
-          _currentStep = 1;
-        });
-        _showSnackBar("Groupe créé ! Ajoutez les membres.", Colors.green);
-      }
-    } catch (e) {
-      _showSnackBar("Erreur : $e", Colors.red);
-    } finally {
-      setState(() => _isLoading = false);
+
+    // Les validateurs du formulaire garantissent des nombres valides
+    final responseData = await _tontineService.createTontine(
+      name: _nameController.text.trim(),
+      amount: Validators.parseAmount(_amountController.text)!,
+      days: int.parse(_daysController.text.trim()),
+      lateFee: Validators.parseAmount(_lateFeeController.text) ?? 0,
+    );
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    final id = int.tryParse(responseData?['id']?.toString() ?? '');
+    if (id == null) {
+      _showSnackBar("Impossible de créer le groupe, réessayez.", Colors.red);
+      return;
     }
+    setState(() {
+      _createdTontineId = id;
+      _currentStep = 1;
+    });
+    _showSnackBar("Groupe créé ! Ajoutez les membres.", Colors.green);
   }
 
   Future<void> _addMemberToBackend() async {
-    final rawPhone = _memberPhoneController.text.trim();
-
-    // Validation simple du format Togolais (8 chiffres)
-    if (rawPhone.length != 8) {
+    // Validation du format togolais (8 chiffres)
+    if (!TogoPhone.isValidLocal(_memberPhoneController.text)) {
       _showSnackBar("Le numéro doit comporter 8 chiffres", Colors.orange);
       return;
     }
 
-    final fullPhone = "+228$rawPhone";
+    final fullPhone = TogoPhone.toInternational(_memberPhoneController.text);
     if (_createdTontineId == null) return;
+    if (_memberPhones.contains(fullPhone)) {
+      _showSnackBar("Ce numéro est déjà dans le groupe", Colors.orange);
+      return;
+    }
 
     setState(() => _isLoading = true);
     final result = await _tontineService.addMember(_createdTontineId!, fullPhone);
+    if (!mounted) return;
     setState(() => _isLoading = false);
 
-    if (result['success']) {
+    if (result.success) {
       setState(() {
         _memberPhones.add(fullPhone);
         _memberPhoneController.clear();
       });
       _showSnackBar("Membre ajouté !", Colors.green);
     } else {
-      _showSnackBar(result['message'], Colors.red);
+      _showSnackBar(result.message, Colors.red);
     }
   }
 
   void _showSnackBar(String msg, Color color) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: color, behavior: SnackBarBehavior.floating),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(msg), backgroundColor: color, behavior: SnackBarBehavior.floating));
   }
 
   // --- INTERFACE (UI) ---
@@ -119,16 +116,18 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         elevation: 0,
         backgroundColor: Colors.white,
         foregroundColor: dark,
-        title: Text(_currentStep == 0 ? "Nouveau Groupe" : "Membres du groupe",
-          style: const TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(
+          _currentStep == 0 ? "Nouveau Groupe" : "Membres du groupe",
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
       ),
       body: Column(
         children: [
           _buildProgressIndicator(primary),
           Expanded(
             child: _isLoading
-              ? const Center(child: CircularProgressIndicator(color: primary))
-              : (_currentStep == 0 ? _buildForm() : _buildMemberManagement(primary)),
+                ? const Center(child: CircularProgressIndicator(color: primary))
+                : (_currentStep == 0 ? _buildForm() : _buildMemberManagement(primary)),
           ),
           _buildBottomAction(primary, dark),
         ],
@@ -151,11 +150,12 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
 
   Widget _stepDot(bool active, Color color) {
     return Container(
-      width: 14, height: 14,
+      width: 14,
+      height: 14,
       decoration: BoxDecoration(
         color: active ? color : Colors.grey[300],
         shape: BoxShape.circle,
-        border: active ? Border.all(color: color.withOpacity(0.2), width: 4) : null,
+        border: active ? Border.all(color: color.withValues(alpha: 0.2), width: 4) : null,
       ),
     );
   }
@@ -170,16 +170,38 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           children: [
             const Text("Configuration", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
             const SizedBox(height: 20),
-            _modernInput("Nom de la tontine", _nameController, Icons.edit_note_rounded),
+            _modernInput("Nom de la tontine", _nameController, Icons.edit_note_rounded, validator: Validators.required),
             const SizedBox(height: 20),
             // Modification du label pour préciser "Par tête"
-            _modernInput("Cotisation par tête (F CFA)", _amountController, Icons.payments_outlined, isNumber: true),
+            _modernInput(
+              "Cotisation par tête (F CFA)",
+              _amountController,
+              Icons.payments_outlined,
+              isNumber: true,
+              validator: Validators.positiveAmount,
+            ),
             const SizedBox(height: 20),
             Row(
               children: [
-                Expanded(child: _modernInput("Fréquence (Jours)", _daysController, Icons.calendar_month, isNumber: true)),
+                Expanded(
+                  child: _modernInput(
+                    "Fréquence (Jours)",
+                    _daysController,
+                    Icons.calendar_month,
+                    isNumber: true,
+                    validator: Validators.frequencyDays,
+                  ),
+                ),
                 const SizedBox(width: 15),
-                Expanded(child: _modernInput("Amende (F)", _lateFeeController, Icons.gavel_rounded, isNumber: true)),
+                Expanded(
+                  child: _modernInput(
+                    "Amende (F)",
+                    _lateFeeController,
+                    Icons.gavel_rounded,
+                    isNumber: true,
+                    validator: Validators.optionalAmount,
+                  ),
+                ),
               ],
             ),
           ],
@@ -223,43 +245,57 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                 style: IconButton.styleFrom(
                   backgroundColor: color,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  padding: const EdgeInsets.all(16)
+                  padding: const EdgeInsets.all(16),
                 ),
-              )
+              ),
             ],
           ),
           const SizedBox(height: 30),
-          const Text("Liste des membres", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blueGrey)),
+          const Text(
+            "Liste des membres",
+            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blueGrey),
+          ),
           const SizedBox(height: 10),
           Expanded(
             child: _memberPhones.isEmpty
-              ? Center(child: Text("Aucun membre ajouté", style: TextStyle(color: Colors.grey[400])))
-              : ListView.separated(
-                  itemCount: _memberPhones.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (c, i) => Container(
-                    decoration: BoxDecoration(
-                      color: Colors.grey[50],
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: ListTile(
-                      leading: const CircleAvatar(backgroundColor: Colors.white, child: Icon(Icons.person_outline, size: 20)),
-                      title: Text(_memberPhones[i], style: const TextStyle(fontWeight: FontWeight.w600)),
-                      trailing: const Icon(Icons.check_circle, color: Colors.green, size: 20),
+                ? Center(
+                    child: Text("Aucun membre ajouté", style: TextStyle(color: Colors.grey[400])),
+                  )
+                : ListView.separated(
+                    itemCount: _memberPhones.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (c, i) => Container(
+                      decoration: BoxDecoration(color: Colors.grey[50], borderRadius: BorderRadius.circular(12)),
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          backgroundColor: Colors.white,
+                          child: Icon(Icons.person_outline, size: 20),
+                        ),
+                        title: Text(_memberPhones[i], style: const TextStyle(fontWeight: FontWeight.w600)),
+                        trailing: const Icon(Icons.check_circle, color: Colors.green, size: 20),
+                      ),
                     ),
                   ),
-                ),
           ),
         ],
       ),
     );
   }
 
-  Widget _modernInput(String label, TextEditingController ctrl, IconData icon, {bool isNumber = false}) {
+  Widget _modernInput(
+    String label,
+    TextEditingController ctrl,
+    IconData icon, {
+    bool isNumber = false,
+    FormFieldValidator<String>? validator,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey, fontWeight: FontWeight.w600)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: Colors.grey, fontWeight: FontWeight.w600),
+        ),
         const SizedBox(height: 8),
         TextFormField(
           controller: ctrl,
@@ -271,7 +307,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
             contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
           ),
-          validator: (v) => v!.isEmpty ? "Obligatoire" : null,
+          validator: validator,
         ),
       ],
     );
@@ -282,7 +318,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: Colors.white,
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))]
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, -5)),
+        ],
       ),
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
@@ -293,8 +331,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           elevation: 0,
         ),
         onPressed: _currentStep == 0 ? _submitTontineBase : () => context.go('/groups'),
-        child: Text(_currentStep == 0 ? "Étape Suivante" : "Finaliser le groupe",
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        child: Text(
+          _currentStep == 0 ? "Étape Suivante" : "Finaliser le groupe",
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
       ),
     );
   }

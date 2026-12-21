@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
-import 'core/app_router.dart'; // Importe ton fichier AppRouter
+import 'core/api_client.dart';
+import 'core/app_router.dart';
 
 void main() {
+  // Session expirée ou révoquée (401) : retour à l'écran de connexion
+  onUnauthorized = () => AppRouter.router.go('/login');
   runApp(const TontineApp());
 }
 
@@ -13,20 +16,14 @@ class TontineApp extends StatelessWidget {
     const Color primaryColor = Color(0xFF6366F1);
     const Color darkTitleColor = Color(0xFF0F172A);
 
-    return MaterialApp.router( // 1. Utilise .router
+    return MaterialApp.router(
       debugShowCheckedModeBanner: false,
       title: 'TONTI',
-
-      // 2. Branche ton AppRouter ici
       routerConfig: AppRouter.router,
 
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: primaryColor,
-          primary: primaryColor,
-          secondary: darkTitleColor,
-        ),
+        colorScheme: ColorScheme.fromSeed(seedColor: primaryColor, primary: primaryColor, secondary: darkTitleColor),
         scaffoldBackgroundColor: const Color(0xFFF8FAFC),
         fontFamily: 'Roboto',
         elevatedButtonTheme: ElevatedButtonThemeData(
@@ -42,11 +39,7 @@ class TontineApp extends StatelessWidget {
           backgroundColor: Colors.transparent,
           elevation: 0,
           centerTitle: true,
-          titleTextStyle: TextStyle(
-            color: darkTitleColor,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
+          titleTextStyle: TextStyle(color: darkTitleColor, fontSize: 18, fontWeight: FontWeight.bold),
           iconTheme: IconThemeData(color: darkTitleColor),
         ),
       ),

@@ -36,9 +36,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Erreur : $e"), backgroundColor: Colors.red),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Erreur : $e"), backgroundColor: Colors.red));
       }
     }
   }
@@ -46,26 +44,34 @@ class _HistoryScreenState extends State<HistoryScreen> {
   // --- LOGIQUE VISUELLE ---
   IconData _getIcon(String type) {
     switch (type.toLowerCase()) {
-      case 'payment': return Icons.account_balance_wallet_rounded;
-      case 'payout': return Icons.emoji_events_rounded;
-      case 'penalty': return Icons.gavel_rounded;
-      default: return Icons.history;
+      case 'payment':
+        return Icons.account_balance_wallet_rounded;
+      case 'payout':
+        return Icons.emoji_events_rounded;
+      case 'penalty':
+        return Icons.gavel_rounded;
+      default:
+        return Icons.history;
     }
   }
 
   Color _getColor(String type) {
     switch (type.toLowerCase()) {
-      case 'payment': return Colors.green;
-      case 'payout': return Colors.orange;
-      case 'penalty': return Colors.red;
-      default: return Colors.blueGrey;
+      case 'payment':
+        return Colors.green;
+      case 'payout':
+        return Colors.orange;
+      case 'penalty':
+        return Colors.red;
+      default:
+        return Colors.blueGrey;
     }
   }
 
   String _formatDate(dynamic dateData) {
     try {
       if (dateData == null) return "--:--";
-      DateTime dt = dateData is String ? DateTime.parse(dateData) : dateData;
+      final DateTime dt = dateData is String ? DateTime.parse(dateData) : dateData;
       return DateFormat('dd MMM, HH:mm').format(dt);
     } catch (e) {
       return "Date invalide";
@@ -106,10 +112,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           child: ListTile(
                             leading: Container(
                               padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: color.withOpacity(0.1),
-                                shape: BoxShape.circle,
-                              ),
+                              decoration: BoxDecoration(color: color.withValues(alpha: 0.1), shape: BoxShape.circle),
                               child: Icon(_getIcon(type), color: color),
                             ),
                             title: Text(

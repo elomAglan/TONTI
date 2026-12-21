@@ -16,10 +16,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
   void initState() {
     super.initState();
     // Animation infinie pour faire flotter les éléments en arrière-plan
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 10),
-    )..repeat();
+    _controller = AnimationController(vsync: this, duration: const Duration(seconds: 10))..repeat();
   }
 
   @override
@@ -96,11 +93,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                   const Text(
                     "Gérez vos cotisations avec élégance\net une sécurité absolue.",
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: Color(0xFF64748B),
-                      height: 1.5,
-                    ),
+                    style: TextStyle(fontSize: 16, color: Color(0xFF64748B), height: 1.5),
                   ),
 
                   const Spacer(flex: 3),
@@ -123,7 +116,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
-        double dY = sin((_controller.value * 2 * pi) + offset) * 25;
+        final double dY = sin((_controller.value * 2 * pi) + offset) * 25;
         return Positioned(
           left: MediaQuery.of(context).size.width * x,
           top: MediaQuery.of(context).size.height * y + dY,
@@ -141,7 +134,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
-        double dY = cos((_controller.value * 2 * pi) + offset) * 25;
+        final double dY = cos((_controller.value * 2 * pi) + offset) * 25;
         return Positioned(
           left: MediaQuery.of(context).size.width * x,
           top: MediaQuery.of(context).size.height * y + dY,
@@ -167,13 +160,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
           width: 120,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: p.withOpacity(0.2),
-                blurRadius: 50,
-                spreadRadius: 5,
-              ),
-            ],
+            boxShadow: [BoxShadow(color: p.withValues(alpha: 0.2), blurRadius: 50, spreadRadius: 5)],
           ),
         ),
         Container(
@@ -182,19 +169,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
           decoration: BoxDecoration(
             gradient: LinearGradient(colors: [p, s]),
             borderRadius: BorderRadius.circular(30),
-            boxShadow: [
-              BoxShadow(
-                color: p.withOpacity(0.3),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
-              )
-            ],
+            boxShadow: [BoxShadow(color: p.withValues(alpha: 0.3), blurRadius: 20, offset: const Offset(0, 10))],
           ),
-          child: const Icon(
-            Icons.account_balance_wallet_rounded,
-            size: 50,
-            color: Colors.white,
-          ),
+          child: const Icon(Icons.account_balance_wallet_rounded, size: 50, color: Colors.white),
         ),
       ],
     );
@@ -215,11 +192,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
               gradient: LinearGradient(colors: [primary, const Color(0xFFA855F7)]),
               borderRadius: BorderRadius.circular(20),
               boxShadow: [
-                BoxShadow(
-                  color: primary.withOpacity(0.3),
-                  blurRadius: 20,
-                  offset: const Offset(0, 10),
-                ),
+                BoxShadow(color: primary.withValues(alpha: 0.3), blurRadius: 20, offset: const Offset(0, 10)),
               ],
             ),
             child: const Center(
